@@ -1,0 +1,25 @@
+# .NET / Visual Studio
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+TestResults/
+*.trx
+*.coverage
+
+# Published offline bundles
+publish/
+
+# Proprietary vendor installer & extracted reference binaries (do not commit)
+*.msi
+extracted/
+msi_extract.log
+
+# Scanned images / local outputs
+*.tif
+*.tiff
+*.raw
+scans/
