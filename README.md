@@ -3,7 +3,13 @@
 Windows-App zum magazinweisen Scannen von Dias mit dem **Reflecta DigitDia 6000**, als Ersatz für CyberView X.
 Ein Kundenauftrag läuft vom ersten Magazin bis zur Übergabe durch. Bei Stau oder Fehler pausiert die App, statt abzustürzen, und macht am selben Fach weiter.
 
-Der ursprüngliche Machbarkeitsnachweis (Treiber, WinUI-3-App) liegt unverändert unter [`poc/`](poc/). Die Protokollbeschreibung steht in [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
+| Dokument | Inhalt |
+| --- | --- |
+| [`docs/ROADMAP.md`](docs/ROADMAP.md) | Stand je Feature, geplante Features, offene Entscheidungen |
+| [`docs/KONZEPT.md`](docs/KONZEPT.md) | Das Konzept: Arbeitsablauf, Ansichten, Fehlerbehandlung, Kalibrierung, Bildverarbeitung, Kunden-Download, Phasen |
+| [`docs/PROTOCOL.md`](docs/PROTOCOL.md) | Protokoll des Scanners |
+
+Der ursprüngliche Machbarkeitsnachweis (Treiber, WinUI-3-App) liegt unverändert unter [`poc/`](poc/).
 
 ## Stand
 
@@ -22,7 +28,7 @@ Gebaut und am Simulator geprüft:
 - Kommandozeile `diascan`
 - Simulator mit auslösbaren Fehlern (Stau, Lesefehler, leeres Fach, dunkles Dia)
 
-Noch nicht gebaut: Azure-Upload und Download-Seite, MCP-Server, Auto Color, Digital Noise Reduction, Mehrfachbelichtung, Export auf Datenträger.
+Noch nicht gebaut: Azure-Upload und Download-Seite, MCP-Server, Auto Color, Digital Noise Reduction, Mehrfachbelichtung, Export auf Datenträger. Die vollständige Liste mit Status steht in der [Roadmap](docs/ROADMAP.md).
 
 ### Was noch nicht geprüft ist
 
