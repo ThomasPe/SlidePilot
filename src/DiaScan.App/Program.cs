@@ -54,7 +54,10 @@ app.Use(async (context, next) =>
         await context.Response.WriteAsJsonAsync(new { error = $"Kopfzeile {Api.CommandHeader} fehlt." });
         return;
     }
-    if (local || Api.IsPublic(context.Request.Path))
+    // Only answer local requests that were addressed to this PC by name. Closes the door on a foreign web
+    // page that points its own host name at 127.0.0.1 to get past the header check above.
+    bool localHost = context.Request.Host.Host is "localhost" or "127.0.0.1" or "[::1]" or "::1";
+    if ((local && localHost) || Api.IsPublic(context.Request.Path))
     {
         await next();
         return;
