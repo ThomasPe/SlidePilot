@@ -1,0 +1,116 @@
+@page "/geraet"
+@inherits LiveComponent
+@inject RunInfo Info
+@inject EngineLog Log
+@inject SimulatorOptions Sim
+
+<PageTitle>Gerät – DiaScan</PageTitle>
+
+<header class="head">
+    <h1>Gerät</h1>
+    <div class="sub">Manuelle Steuerung des Scanners. Während ein Dia gescannt wird, ist sie gesperrt.</div>
+</header>
+
+@if (Error is not null)
+{
+    <div class="alert" role="alert">@Error</div>
+}
+
+@{
+    var s = Engine.GetStatus();
+    bool locked = s.State == EngineState.Scanning || _working;
+}
+
+<div class="cards">
+    <div class="card">
+        <span class="label">Scanner</span>
+        <div class="big small-big">@s.DeviceName</div>
+        <span class="small">@(s.DeviceConnected ? "Verbunden" : "Nicht verbunden")@(_device is not null ? $" · Fach {_device.CurrentSlide} · {(_device.FeederReady ? "Einzug bereit" : "Einzug nicht bereit")}{(_device.LastFrame ? " · letztes Dia" : "")}" : "")</span>
+        @if (_device is not null)
+        {
+            <code class="path">Status: @_device.RawHex</code>
+        }
+        <div class="buttons">
+            <button class="btn small" disabled="@locked" @onclick="Connect">@(s.DeviceConnected ? "Status lesen" : "Verbinden")</button>
+        </div>
+    </div>
+    <div class="card">
+        <span class="label">Magazin bewegen</span>
+        <div class="buttons">
+            <button class="btn" disabled="@locked" @onclick="() => Command((d, ct) => d.PreviousSlideAsync(ct))">Ein Dia zurück</button>
+            <button class="btn" disabled="@locked" @onclick="() => Command((d, ct) => d.NextSlideAsync(ct))">Ein Dia vor</button>
+        </div>
+        <div class="formrow">
+            <label class="field"><span>Fach</span><input type="number" min="1" max="200" @bind="_goto" /></label>
+            <button class="btn" disabled="@locked" @onclick="() => Command((d, ct) => d.GoToSlideAsync(_goto, ct))">Anfahren</button>
+            <button class="btn" disabled="@locked" @onclick="() => Command((d, ct) => d.ReloadMagazineAsync(ct))">Magazin neu laden</button>
+        </div>
+    </div>
+    <div class="card">
+        <span class="label">Kalibrierung</span>
+        <span class="small">Kalibriert wird beim Start eines Magazins, nach geänderter Auflösung, nach neuer Verbindung und nach einer Pause von mindestens @Engine.Options.RecalibrateAfterPauseMinutes Minuten.</span>
+        <div class="buttons">
+            <button class="btn" @onclick="Calibrate">Vor dem nächsten Dia kalibrieren</button>
+        </div>
+        @if (_calibrationRequested)
+        {
+            <span class="small">Vorgemerkt.</span>
+        }
+    </div>
+</div>
+
+@if (Info.Simulator)
+{
+    <section class="card" aria-label="Simulator">
+        <span class="label">Simulator: Fehler auslösen</span>
+        <div class="formrow">
+            <label class="field"><span>Fach</span><input type="number" min="1" max="200" @bind="_simPos" /></label>
+            <button class="btn small" @onclick="() => Inject(Sim.JamAt)">Stau</button>
+            <button class="btn small" @onclick="() => Inject(Sim.ScanErrorAt)">Lesefehler</button>
+            <button class="btn small" @onclick="() => Inject(Sim.EmptyAt)">Leeres Fach</button>
+            <button class="btn small" @onclick="() => Inject(Sim.DarkAt)">Sehr dunkles Dia</button>
+        </div>
+        <span class="small">Wirkt, sobald der Scan dieses Fach erreicht.</span>
+    </section>
+}
+
+<section class="card" aria-label="Protokoll">
+    <span class="label">Protokoll</span>
+    <pre class="log">@string.Join("\n", Log.Tail(40))</pre>
+    <span class="small">Vollständig unter <code>@Path.Combine(Info.DataRoot, "protokoll")</code></span>
+</section>
+
+@code {
+    private DeviceStatus? _device;
+    private int _goto = 1;
+    private int _simPos = 1;
+    private bool _working;
+    private bool _calibrationRequested;
+
+    private async Task Connect()
+    {
+        _working = true;
+        string? error = await Engine.ConnectAsync();
+        if (error is null) await Command((_, _) => Task.CompletedTask);
+        else Error = error;
+        _working = false;
+    }
+
+    private async Task Command(Func<IScannerDevice, CancellationToken, Task> command)
+    {
+        _working = true;
+        await RunAsync(async () => _device = await Engine.DeviceCommandAsync(command));
+        _working = false;
+    }
+
+    private void Calibrate()
+    {
+        Engine.RequestCalibration();
+        _calibrationRequested = true;
+    }
+
+    private void Inject(HashSet<int> set)
+    {
+        lock (Sim) set.Add(_simPos);
+    }
+}

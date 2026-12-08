@@ -1,42 +1,117 @@
 # DiaScan
 
-Modern 64-bit Windows scanner driver, CLI tool, and **WinUI 3** desktop app for **Reflecta DigitDia 6000** (and compatible Pacific Image Electronics / Reflecta USB slide & film scanners), communicating directly with Windows' inbox `usbscan.sys` driver—no CyberView X, TWAIN, WIA, or Zadig driver swap required.
+Windows-App zum magazinweisen Scannen von Dias mit dem **Reflecta DigitDia 6000**, als Ersatz für CyberView X.
+Ein Kundenauftrag läuft vom ersten Magazin bis zur Übergabe durch. Bei Stau oder Fehler pausiert die App, statt abzustürzen, und macht am selben Fach weiter.
 
-## Highlights
+Der ursprüngliche Machbarkeitsnachweis (Treiber, WinUI-3-App) liegt unverändert unter [`poc/`](poc/). Die Protokollbeschreibung steht in [`docs/PROTOCOL.md`](docs/PROTOCOL.md).
 
-* **Native Windows `usbscan.sys` Transport (`DiaScan.Core`)**: Direct `CreateFileW(\\.\UsbscanN)` + `DeviceIoControl` (`IO_BLOCK`) + `ReadFile`/`WriteFile` with Genesys Logic USB-to-SCSI bridge framing (`Knock(0x30/0x00/0xE0)`, `0x84` phase machine, `0xFFF0` bulk chunking, `BUSY` retries, auto `REQUEST SENSE`).
-* **Full-Magazine Batch Scanning (`DiaScan.App`)**: WinUI 3 Fluent app designed around 36/50/100-slide magazines—auto-saves lossless 48-bit RGB (16-bit/ch) + 16-bit Infrared TIFFs directly to disk per slide, with live preview, IR channel toggle, filmstrip history, ETA, and automatic End-of-Magazine detection (`0xDD` LastFrame).
-* **Cooperative Calibration Support**: Supports *Firmware Exposure Only*, *Calibrate Once per Magazine* (dark/white reference lines -> cached host-side Q4.12 shading table), and *Calibrate Before Every Slide*.
-* **Multi-Model Registry**: Built for DigitDia 6000 (`0x3A`) with profiles for DigitDia 5000 (`0x2F`), DigitDia 7000 (`0x55`), PowerSlide 5000 (`0x3C`), and extensible stubs for RPS 7200 / CS 7200 / MF 5000.
-* **Offline DigitDia 6000 Simulator**: Full wire-level mock transport for developing and testing without hardware attached.
+## Stand
 
-## Solution Layout
+Gebaut und am Simulator geprüft:
 
-* `src/DiaScan.Core` — USB transport, Genesys USB-SCSI bridge, PIE SCSI commands, model profiles, CCD line realigner (`RR`/`GG`/`BB`/`II`), Q4.12 shading corrector, and dependency-free 16-bit TIFF writer.
-* `src/DiaScan.App` — Unpackaged 64-bit WinUI 3 desktop application.
-* `src/DiaScan.Cli` — Command-line hardware probe (`probe`), slide transport (`slide`), single scan (`scan`), and magazine batch (`batch`) tool.
-* `tests/DiaScan.Core.Tests` — xUnit test suite.
-* `docs/PROTOCOL.md` — Complete reverse-engineered DigitDia 6000 / PIE USB-SCSI protocol specification.
+- Aufträge und Magazine, Journal `auftrag.json` pro Auftrag, Fortsetzen nach Stopp, Absturz oder Neustart
+- Scan-Ablauf mit Pause und Fortsetzen bei Stau, Lesefehler, getrenntem Scanner und vollem Laufwerk
+- Dateinummer gleich Fachposition; leere Fächer werden erkannt, ihre Dateien gelöscht, die Nummer bleibt frei
+- Kalibrierung einmal pro Magazin, sonst nur aus Anlass (Auflösung geändert, neu verbunden, lange Pause, Knopf)
+- Fertig-Uhrzeit aus gemessenen Zeiten pro Einstellung
+- Bildkette: Staubkorrektur über Infrarot, Auto Exposure, Auto Contrast, Auto Balance, Zuschnitt, Drehung, JPEG, Vorschaubilder
+- Rohdaten als 16-Bit-TIFF plus Infrarot-TIFF; Dias lassen sich daraus neu entwickeln
+- Oberfläche (Blazor): Aufträge, Auftrag, Scan, Kontrolle, Lieferung (nur Übersicht), Gerät, Einstellungen
+- Statusboard fürs lokale Netz unter `/status`, Status als JSON unter `/api/status`
+- Webhook bei „Magazin fertig“ und bei jeder Fehler-Pause
+- Kommandozeile `diascan`
+- Simulator mit auslösbaren Fehlern (Stau, Lesefehler, leeres Fach, dunkles Dia)
 
-## Build & Test
+Noch nicht gebaut: Azure-Upload und Download-Seite, MCP-Server, Auto Color, Digital Noise Reduction, Mehrfachbelichtung, Export auf Datenträger.
+
+### Was noch nicht geprüft ist
+
+- **Nichts davon lief bisher am echten Scanner.** Der Scan-Ablauf nutzt den Treiber aus dem Machbarkeitsnachweis unverändert.
+- **Klicks in der Oberfläche sind ungetestet.** Die Entwicklungsumgebung hatte keinen NuGet-Zugang, deshalb fehlte dort das Blazor-Skript. Geprüft sind der Build, das Aussehen aller Ansichten und alle Abläufe über die HTTP-Schnittstelle und die Kommandozeile, nicht die Knöpfe selbst.
+- **Die Tests liefen nur über den eingebauten Ersatz-Runner**, nicht über `dotnet test` mit xunit.
+- Schwellwerte für „leeres Fach“, „sehr dunkel“, Staubkorrektur, Zuschnitt und der Gamma-Wert sind Startwerte ohne echte Scans.
+
+## Starten
+
+Voraussetzung: .NET 10 SDK.
 
 ```powershell
-# Run unit tests
-dotnet test tests/DiaScan.Core.Tests/DiaScan.Core.Tests.csproj
-
-# Run WinUI 3 app locally (x64)
-dotnet run --project src/DiaScan.App/DiaScan.App.csproj -p:Platform=x64
-
-# Run CLI probe (add --mock without hardware)
-dotnet run --project src/DiaScan.Cli/DiaScan.Cli.csproj -- probe --mock
+dotnet run --project src/DiaScan.App                 # mit Scanner
+dotnet run --project src/DiaScan.App -- --simulator   # ohne Scanner
+dotnet test                                           # Tests (xunit über NuGet)
 ```
 
-## Publish Portable Offline Builds (No Internet Required on Scanning PC)
+Die App öffnet ein Edge-Fenster auf `http://localhost:8080`. Beim ersten Start fragt die Windows-Firewall, weil das Statusboard im lokalen Netz erreichbar ist (abschaltbar in den Einstellungen).
+
+Eigenständiger Build für den Scan-PC:
 
 ```powershell
-# WinUI 3 self-contained folder (copy whole folder to scanning PC, run DiaScan.App.exe)
-dotnet publish src/DiaScan.App/DiaScan.App.csproj -c Release -r win-x64 -p:Platform=x64 --self-contained true -o publish/DiaScan-WinUI3-win-x64
-
-# Single-file standalone CLI executable
-dotnet publish src/DiaScan.Cli/DiaScan.Cli.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o publish/DiaScan-Cli-win-x64
+dotnet publish src/DiaScan.App -c Release -r win-x64 --self-contained -o publish/DiaScan
+dotnet publish src/DiaScan.Cli -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o publish/DiaScan
 ```
+
+Ohne NuGet-Zugang (wie in der Entwicklungsumgebung dieses Stands):
+
+```bash
+dotnet build src/DiaScan.App -p:RequiresAspNetWebAssets=false   # Oberfläche dann ohne Interaktion
+dotnet run --project tests/DiaScan.Tests -p:OfflineShim=true    # Tests über den Ersatz-Runner
+```
+
+### Wo liegt was
+
+| Was | Ort |
+| --- | --- |
+| Aufträge | `%USERPROFILE%\DiaScan\Aufträge\<JJJJ-MM Kunde>\` (änderbar in den Einstellungen) |
+| JPEGs für den Kunden | `<Auftrag>\<NN Magazinname>\<Magazinname>_<Fach>.jpg` |
+| Rohdaten | `<Auftrag>\_roh\<NN Magazinname>\<Fach>.tif` und `<Fach>_ir.tif` |
+| Vorschaubilder | `<Auftrag>\_vorschau\` |
+| Protokoll mit jedem Scanner-Befehl | `%USERPROFILE%\DiaScan\protokoll\<Datum>.log` |
+| Einstellungen | `%LOCALAPPDATA%\DiaScan\einstellungen.json` |
+
+Umgebungsvariablen: `DIASCAN_DATA` (Datenordner), `DIASCAN_SETTINGS` (Einstellungsdatei), `DIASCAN_SIMULATOR=1`, `DIASCAN_URL` (für die Kommandozeile).
+
+## Kommandozeile
+
+Die Kommandozeile spricht mit der laufenden App, alle Befehle gehen durch dieselbe Scan-Steuerung wie die Oberfläche.
+
+```text
+diascan status
+diascan order new "Müller" --dpi 2500
+diascan magazine add Müller "Italien 1978" 50
+diascan start Müller 1
+diascan watch                 # endet mit Exit-Code 2, wenn pausiert
+diascan resume [--skip]
+diascan sim stau 7            # nur Simulator
+diascan help
+```
+
+## Am Scan-PC zuerst prüfen
+
+Diese Punkte entscheiden, ob der Ablauf am echten Gerät stimmt. Das Protokoll (`protokoll\<Datum>.log`) zeichnet dabei jeden Befehl auf.
+
+1. **Verbinden und Position.** Seite „Gerät“: verbinden, ein Dia vor, ein Dia zurück, Fach anfahren. Stimmt das angezeigte Fach mit dem Magazin überein? Bewegt „Anfahren“ das Magazin wirklich, oder setzt es nur den Zähler?
+2. **Stau.** Einen Stau provozieren und im Protokoll nachsehen, was der Scanner meldet. Die App pausiert bei jedem fehlgeschlagenen Transportbefehl und bei einer Position, die nicht zur erwarteten passt.
+3. **Magazinende.** Ein Magazin mit weniger Dias als erfasst scannen. Wenn der Scanner das Ende falsch meldet: Einstellung „Magazinende vom Scanner übernehmen“ ausschalten.
+4. **Leeres Fach.** Ein Fach leer lassen. Wird es als leer erkannt? Sonst den Schwellwert in den Einstellungen anpassen.
+5. **Bild.** Ein Dia mit CyberView X und mit DiaScan scannen und vergleichen: Helligkeit (Gamma), Farbe, Staubkorrektur, Schärfe.
+6. **Zeiten.** Nach den ersten Magazinen stimmt die Fertig-Uhrzeit von selbst, die Zeiten stehen in `zeiten.json`.
+
+Wenn die Positionsmeldung des Scanners unzuverlässig ist, lässt sich die Prüfung in den Einstellungen abschalten. Die App zählt dann selbst.
+
+## Aufbau
+
+| Projekt | Inhalt |
+| --- | --- |
+| `src/DiaScan.Core` | Gerätetreiber aus dem Machbarkeitsnachweis: USB-Transport, Protokoll, Zeilen-Zusammenbau, TIFF |
+| `src/DiaScan.Engine` | Scan-Steuerung, Aufträge und Journal, Bildkette, Simulator. Keine Abhängigkeit von der Oberfläche |
+| `src/DiaScan.App` | ASP.NET Core: Blazor-Oberfläche, Statusboard, lokale HTTP-Schnittstelle |
+| `src/DiaScan.Cli` | Kommandozeile gegen die HTTP-Schnittstelle |
+| `tests/DiaScan.Tests` | Tests für Ablauf, Speicherung, Bildkette und Protokoll |
+
+Grundsätze:
+
+- Nur `ScanEngine` spricht mit dem Scanner. Oberfläche, Kommandozeile und Statusboard sind Zugänge dazu.
+- Nach jedem Dia wird das Journal geschrieben. Jeder Abbruch lässt sich am ersten offenen Fach fortsetzen.
+- Die Oberfläche und die Befehle der Schnittstelle sind nur am Scan-PC erreichbar. Aus dem Netz sind nur `/status`, `/api/status` und das letzte Bild lesbar.
+- Befehle an die Schnittstelle brauchen die Kopfzeile `X-DiaScan`, damit keine fremde Webseite im Browser den Scanner steuern kann.
+- Der Code hat keine NuGet-Abhängigkeiten außer xunit für die Tests und dem Blazor-Skript des SDK. JPEG-Ausgabe und TIFF-Leser sind selbst geschrieben.

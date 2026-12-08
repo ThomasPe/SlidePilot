@@ -1,0 +1,72 @@
+@page "/auftrag/{Id}/lieferung"
+@inherits LiveComponent
+
+@if (_order is null)
+{
+    <h1>Auftrag nicht gefunden</h1>
+    <p><a href="">Zu den Aufträgen</a></p>
+    return;
+}
+
+<PageTitle>Lieferung – @_order.Customer</PageTitle>
+
+<OrderHeader Order="_order" Tab="lieferung" Sub="Lieferung" />
+
+@{
+    int files = _order.FileCount;
+    int empty = _order.Magazines.Sum(m => m.EmptyCount);
+    int failed = _order.Magazines.Sum(m => m.FailedCount);
+    int open = _order.TotalSlots - _order.HandledSlots;
+    int unreviewed = _order.Magazines.Count(m => m.State != MagazineState.Done);
+}
+
+<div class="cards">
+    <div class="card">
+        <span class="label">Dias für den Kunden</span>
+        <div class="big">@files</div>
+        <span class="small">@empty leere Fächer · @failed fehlgeschlagen · @open noch offen</span>
+    </div>
+    <div class="card">
+        <span class="label">Stand</span>
+        <div class="big small-big">@(open == 0 && failed == 0 && unreviewed == 0 ? "Bereit zur Übergabe" : "Noch nicht vollständig")</div>
+        <span class="small">@unreviewed Magazine ohne abgeschlossene Kontrolle</span>
+    </div>
+    <div class="card">
+        <span class="label">Ordner mit den JPEGs</span>
+        <code class="path">@Store.OrderDir(_order)</code>
+        <span class="small">Die Ordner „@Naming.RawFolder“ und „@Naming.PreviewFolder“ gehören nicht in die Lieferung.</span>
+    </div>
+</div>
+
+<section class="card table" aria-label="Zusammenfassung je Magazin">
+    <table>
+        <thead>
+            <tr><th scope="col">Nr.</th><th scope="col">Magazin</th><th scope="col">Dias</th><th scope="col">Leer</th><th scope="col">Fehlgeschlagen</th><th scope="col">Zustand</th></tr>
+        </thead>
+        <tbody>
+            @foreach (var m in _order.Magazines)
+            {
+                <tr>
+                    <td class="muted">@m.Number.ToString("D2")</td>
+                    <td><strong>@m.Name</strong></td>
+                    <td>@m.ScannedCount</td>
+                    <td>@m.EmptyCount</td>
+                    <td>@m.FailedCount</td>
+                    <td><span class="@Fmt.StateClass(m.State)">@Fmt.State(m.State)</span></td>
+                </tr>
+            }
+            <tr>
+                <td></td><td><strong>Summe</strong></td><td><strong>@files</strong></td><td>@empty</td><td>@failed</td><td></td>
+            </tr>
+        </tbody>
+    </table>
+</section>
+
+<p class="hint">Upload in den Azure-Speicher, Download-Link und Export auf Datenträger sind noch nicht umgesetzt. Bis dahin den Auftragsordner von Hand kopieren.</p>
+
+@code {
+    [Parameter] public string Id { get; set; } = "";
+    private Order? _order;
+
+    protected override void OnParametersSet() => _order = Store.Find(Id);
+}

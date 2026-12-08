@@ -1,15 +1,11 @@
 <Solution>
-  <Configurations>
-    <Platform Name="x64" />
-  </Configurations>
   <Folder Name="/src/">
-    <Project Path="src/DiaScan.App/DiaScan.App.csproj">
-      <Platform Solution="*|x64" Project="x64" />
-    </Project>
+    <Project Path="src/DiaScan.App/DiaScan.App.csproj" />
     <Project Path="src/DiaScan.Cli/DiaScan.Cli.csproj" />
     <Project Path="src/DiaScan.Core/DiaScan.Core.csproj" />
+    <Project Path="src/DiaScan.Engine/DiaScan.Engine.csproj" />
   </Folder>
   <Folder Name="/tests/">
-    <Project Path="tests/DiaScan.Core.Tests/DiaScan.Core.Tests.csproj" />
+    <Project Path="tests/DiaScan.Tests/DiaScan.Tests.csproj" />
   </Folder>
 </Solution>

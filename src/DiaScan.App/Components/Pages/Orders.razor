@@ -1,0 +1,81 @@
+@page "/"
+@inherits LiveComponent
+@inject AppSettingsStore Settings
+@inject NavigationManager Nav
+
+<PageTitle>Aufträge – DiaScan</PageTitle>
+
+<header class="head">
+    <h1>Aufträge</h1>
+</header>
+
+@if (Error is not null)
+{
+    <div class="alert" role="alert">@Error</div>
+}
+
+<section class="card formrow" aria-label="Neuer Auftrag">
+    <label class="field grow"><span>Kunde</span><input @bind="_customer" placeholder="Name des Kunden" /></label>
+    <label class="field"><span>Auflösung</span>
+        <select @bind="_dpi">
+            <option value="2500">2500 dpi</option>
+            <option value="5000">5000 dpi</option>
+            <option value="1000">1000 dpi</option>
+            <option value="500">500 dpi</option>
+            <option value="250">250 dpi</option>
+        </select>
+    </label>
+    <button class="btn primary" @onclick="Create">Auftrag anlegen</button>
+</section>
+
+@{ var orders = Store.Orders; }
+@if (orders.Count == 0)
+{
+    <p class="hint">Noch kein Auftrag. Lege oben den ersten an.</p>
+}
+<div class="orderlist">
+    @foreach (var o in orders)
+    {
+        int total = o.TotalSlots, done = o.HandledSlots;
+        int review = o.Magazines.Count(m => m.State == MagazineState.NeedsReview);
+        var active = o.Magazines.FirstOrDefault(m => m.State is MagazineState.Running or MagazineState.Paused);
+        <a class="card order" href="auftrag/@o.Id">
+            <div class="orderhead">
+                <strong>@o.Customer</strong>
+                <span class="small">@o.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy")</span>
+            </div>
+            <div class="small">@o.Magazines.Count Magazine · @total Fächer · @o.Settings.Dpi dpi</div>
+            <div class="bar" role="img" aria-label="@done von @total Fächern gescannt"><div style="width:@(total == 0 ? 0 : 100 * done / total)%"></div></div>
+            <div class="small">
+                @done von @total Fächern gescannt
+                @if (active is not null)
+                {
+                    <span> · <span class="@Fmt.StateClass(active.State)">@Fmt.State(active.State): @active.Name</span></span>
+                }
+                @if (review > 0)
+                {
+                    <span> · <span class="badge warn">@review zu kontrollieren</span></span>
+                }
+            </div>
+        </a>
+    }
+</div>
+
+@code {
+    private string _customer = "";
+    private int _dpi = 2500;
+
+    protected override void OnInitialized()
+    {
+        base.OnInitialized();
+        _dpi = Settings.Current.Defaults.Dpi;
+    }
+
+    private void Create() => Run(() =>
+    {
+        var s = Settings.Current.Defaults.Clone();
+        s.Dpi = Api.ValidDpi(_dpi);
+        var order = Store.Create(_customer, s);
+        Nav.NavigateTo($"auftrag/{order.Id}");
+    });
+}

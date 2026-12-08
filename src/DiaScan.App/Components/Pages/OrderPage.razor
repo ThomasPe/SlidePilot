@@ -1,0 +1,153 @@
+@page "/auftrag/{Id}"
+@inherits LiveComponent
+@inject NavigationManager Nav
+
+@if (_order is null)
+{
+    <h1>Auftrag nicht gefunden</h1>
+    <p><a href="">Zu den Aufträgen</a></p>
+    return;
+}
+
+<PageTitle>@_order.Customer – DiaScan</PageTitle>
+
+<OrderHeader Order="_order" Tab="magazine"
+             Sub="@($"{_order.Magazines.Count} Magazine · {_order.TotalSlots} Fächer")" />
+
+@if (Error is not null)
+{
+    <div class="alert" role="alert">@Error</div>
+}
+
+@{
+    var status = Engine.GetStatus();
+    bool busy = status.State != EngineState.Idle;
+    int total = _order.TotalSlots, done = _order.HandledSlots;
+    double? remaining = Engine.EstimateRemainingSeconds(_order);
+    var next = _order.Magazines.FirstOrDefault(m => m.State is MagazineState.Open or MagazineState.Interrupted);
+}
+
+<div class="cards">
+    <div class="card">
+        <span class="label">Gescannt</span>
+        <div class="big">@done <span class="unit">von @total Fächern</span></div>
+        <div class="bar" role="img" aria-label="@done von @total Fächern"><div style="width:@(total == 0 ? 0 : 100 * done / total)%"></div></div>
+        <span class="small">@_order.FileCount Dias gesichert</span>
+    </div>
+    <div class="card">
+        <span class="label">Restzeit für den Auftrag</span>
+        <div class="big">@(done == total && total > 0 ? "fertig" : Fmt.Duration(remaining))</div>
+        <span class="small">@(total - done) Fächer offen @(status.SecondsPerSlide is not null && status.OrderId == _order.Id ? "· " + Fmt.PerSlide(status.SecondsPerSlide) : "")</span>
+    </div>
+    <div class="card">
+        <span class="label">Als Nächstes</span>
+        @if (busy && status.OrderId == _order.Id)
+        {
+            <div class="big small-big">@status.MagazineName</div>
+            <a class="btn primary" href="auftrag/@_order.Id/scan">Zum Scan</a>
+        }
+        else if (next is not null)
+        {
+            <div class="big small-big">@next.Number.ToString("D2") @next.Name</div>
+            <button class="btn primary" disabled="@busy" @onclick="() => Start(next.Number)">@(next.State == MagazineState.Interrupted ? "Magazin fortsetzen" : "Magazin starten")</button>
+        }
+        else
+        {
+            <div class="big small-big">@(_order.Magazines.Count == 0 ? "Erstes Magazin erfassen" : "Alle Magazine gescannt")</div>
+        }
+    </div>
+</div>
+
+<section class="card table" aria-label="Magazine">
+    <table>
+        <thead>
+            <tr><th scope="col">Nr.</th><th scope="col">Magazin</th><th scope="col">Größe</th><th scope="col">Zustand</th><th scope="col">Stand</th><th scope="col"><span class="sr">Aktion</span></th></tr>
+        </thead>
+        <tbody>
+            @foreach (var m in _order.Magazines)
+            {
+                bool current = busy && status.OrderId == _order.Id && status.MagazineNumber == m.Number;
+                <tr class="@(current ? "current" : "")">
+                    <td class="muted">@m.Number.ToString("D2")</td>
+                    <td><strong>@m.Name</strong></td>
+                    <td>@m.Capacity</td>
+                    <td><span class="@Fmt.StateClass(m.State)">@Fmt.State(m.State)</span></td>
+                    <td class="@(current ? "" : "muted")">
+                        @if (current)
+                        {
+                            <span>Fach @status.Position von @status.Capacity@(status.FinishAt is not null ? $" · fertig um {Fmt.Clock(status.FinishAt)}" : "")</span>
+                        }
+                        else if (m.HandledCount > 0)
+                        {
+                            <span>@m.ScannedCount Dias@(m.EmptyCount > 0 ? $" · {m.EmptyCount} leer" : "")@(m.FailedCount > 0 ? $" · {m.FailedCount} fehlgeschlagen" : "")@(m.FlaggedCount > 0 ? $" · {m.FlaggedCount} auffällig" : "")@(m.ActualCount is not null ? $" · Magazin endete bei {m.ActualCount}" : "")</span>
+                        }
+                    </td>
+                    <td class="actions">
+                        @if (current)
+                        {
+                            <a href="auftrag/@_order.Id/scan">Zum Scan</a>
+                        }
+                        else if (m.State is MagazineState.Open or MagazineState.Interrupted)
+                        {
+                            <button class="link" disabled="@busy" @onclick="() => Start(m.Number)">@(m.State == MagazineState.Open ? "Starten" : "Fortsetzen")</button>
+                            @if (m.State == MagazineState.Open)
+                            {
+                                <button class="link muted" @onclick="() => Remove(m.Number)">Entfernen</button>
+                            }
+                            else
+                            {
+                                <a href="auftrag/@_order.Id/kontrolle/@m.Number">Ansehen</a>
+                            }
+                        }
+                        else
+                        {
+                            <a href="auftrag/@_order.Id/kontrolle/@m.Number">@(m.State == MagazineState.NeedsReview ? "Kontrollieren" : "Ansehen")</a>
+                            @if (m.FirstOpenPosition() is not null)
+                            {
+                                <button class="link" disabled="@busy" @onclick="() => Start(m.Number)">Fehlende scannen</button>
+                            }
+                        }
+                    </td>
+                </tr>
+            }
+            <tr>
+                <td colspan="6" class="addrow">
+                    <div class="formrow">
+                        <label class="field grow"><span>Neues Magazin</span><input @bind="_name" placeholder="Beschriftung, z. B. Italien 1978" /></label>
+                        <label class="field"><span>Größe</span>
+                            <select @bind="_capacity">
+                                <option value="36">36</option>
+                                <option value="50">50</option>
+                                <option value="100">100</option>
+                            </select>
+                        </label>
+                        <button class="btn" @onclick="Add">Magazin hinzufügen</button>
+                    </div>
+                </td>
+            </tr>
+        </tbody>
+    </table>
+</section>
+
+@code {
+    [Parameter] public string Id { get; set; } = "";
+    private Order? _order;
+    private string _name = "";
+    private int _capacity = 50;
+
+    protected override void OnParametersSet() => _order = Store.Find(Id);
+
+    private void Start(int number) => Run(() =>
+    {
+        Engine.StartMagazine(Id, number);
+        Nav.NavigateTo($"auftrag/{Id}/scan");
+    });
+
+    private void Add() => Run(() =>
+    {
+        Store.AddMagazine(_order!, _name, _capacity);
+        _name = "";
+    });
+
+    private void Remove(int number) => Run(() => Store.RemoveMagazine(_order!, number));
+}

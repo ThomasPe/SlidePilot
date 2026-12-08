@@ -1,0 +1,355 @@
+using DiaScan.Engine;
+using Xunit;
+
+namespace DiaScan.Tests;
+
+/// <summary>A complete engine on a temp folder with the simulator, as fast as it goes.</summary>
+public sealed class TestEnv : IDisposable
+{
+    public string Root { get; } = Path.Combine(Path.GetTempPath(), "diascan-test-" + Guid.NewGuid().ToString("N")[..8]);
+    public SimulatorOptions Sim { get; } = new() { SlideDelay = TimeSpan.Zero, MagazineCapacity = 6 };
+    public EngineOptions Options { get; } = new() { MinFreeBytes = 0, ReminderMinutes = 60 };
+    public RecordingNotifier Notifier { get; } = new();
+    public EngineLog Log { get; } = new(null);
+    public OrderStore Store { get; private set; }
+    public ScanEngine Engine { get; private set; }
+
+    public TestEnv()
+    {
+        Store = new OrderStore(Root);
+        Engine = NewEngine();
+    }
+
+    private ScanEngine NewEngine() =>
+        new(Store, new DurationStats(Path.Combine(Root, "zeiten.json")), new SimulatorFactory(Sim), Notifier, Options, Log);
+
+    /// <summary>Simulates an app restart: everything is read from disk again.</summary>
+    public void Restart()
+    {
+        Engine.Dispose();
+        Store = new OrderStore(Root);
+        Engine = NewEngine();
+    }
+
+    public (Order Order, Magazine Magazine) NewMagazine(int capacity = 6, string name = "Italien 1978")
+    {
+        var order = Store.Create("Müller", new ScanSettings());
+        return (order, Store.AddMagazine(order, name, capacity));
+    }
+
+    public async Task WaitForAsync(Func<EngineStatus, bool> condition, int seconds = 30)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(seconds);
+        while (DateTime.UtcNow < deadline)
+        {
+            if (condition(Engine.GetStatus())) return;
+            await Task.Delay(20);
+        }
+        var s = Engine.GetStatus();
+        throw new TimeoutException($"Condition not reached. State={s.State}, reason={s.PauseReason}, pos={s.Position}, msg={s.Message}\n{string.Join("\n", Log.Tail(20))}");
+    }
+
+    public Task WaitIdleAsync() => WaitForAsync(s => s.State == EngineState.Idle);
+
+    public void Dispose()
+    {
+        Engine.Dispose();
+        try
+        {
+            Directory.Delete(Root, recursive: true);
+        }
+        catch (IOException)
+        {
+            // Leftover temp files are harmless.
+        }
+    }
+}
+
+public sealed class RecordingNotifier : INotifier
+{
+    public List<EngineNotification> Sent { get; } = [];
+
+    public Task NotifyAsync(EngineNotification notification, CancellationToken ct)
+    {
+        lock (Sent) Sent.Add(notification);
+        return Task.CompletedTask;
+    }
+}
+
+public class EngineTests
+{
+    [Fact]
+    public async Task FullMagazine_FileNumberEqualsSlot_EmptySlotLeavesGap()
+    {
+        using var env = new TestEnv();
+        env.Sim.EmptyAt.Add(3);
+        var (order, mag) = env.NewMagazine();
+
+        env.Engine.StartMagazine(order.Id, mag.Number);
+        await env.WaitIdleAsync();
+
+        Assert.Equal(MagazineState.NeedsReview, mag.State);
+        Assert.Equal(5, mag.ScannedCount);
+        Assert.Equal(1, mag.EmptyCount);
+        Assert.Equal(SlideState.Empty, mag.Slide(3).State);
+        foreach (int pos in new[] { 1, 2, 4, 5, 6 })
+        {
+            Assert.True(File.Exists(env.Store.JpegPath(order, mag, pos)), $"JPEG {pos} fehlt");
+            Assert.True(File.Exists(env.Store.RawPath(order, mag, pos)), $"Rohdatei {pos} fehlt");
+            Assert.True(File.Exists(env.Store.InfraredPath(order, mag, pos)), $"IR-Datei {pos} fehlt");
+            Assert.True(File.Exists(env.Store.ThumbPath(order, mag, pos)), $"Miniatur {pos} fehlt");
+        }
+        Assert.False(File.Exists(env.Store.JpegPath(order, mag, 3)));
+        Assert.False(File.Exists(env.Store.RawPath(order, mag, 3)));
+        Assert.Equal("Italien 1978_004.jpg", Path.GetFileName(env.Store.JpegPath(order, mag, 4)));
+        Assert.Contains("magazin_fertig", env.Notifier.Sent.Select(n => n.Event));
+    }
+
+    [Fact]
+    public async Task Jam_PausesWithoutLosingPosition_AndResumeRetriesSameSlot()
+    {
+        using var env = new TestEnv();
+        env.Sim.JamAt.Add(4);
+        var (order, mag) = env.NewMagazine();
+
+        env.Engine.StartMagazine(order.Id, mag.Number);
+        await env.WaitForAsync(s => s.State == EngineState.Paused);
+
+        var paused = env.Engine.GetStatus();
+        Assert.Equal(PauseReason.Transport, paused.PauseReason);
+        Assert.Equal(4, paused.Position);
+        Assert.Equal(MagazineState.Paused, mag.State);
+        Assert.Equal(3, mag.ScannedCount);
+        Assert.Contains("pausiert", env.Notifier.Sent.Select(n => n.Event));
+
+        env.Engine.Resume(ResumeMode.RetryCurrent);
+        await env.WaitIdleAsync();
+
+        Assert.Equal(6, mag.ScannedCount);
+        Assert.Equal(MagazineState.NeedsReview, mag.State);
+        // A short pause must not trigger a new calibration.
+        Assert.Equal(1, mag.Calibrations.Count);
+    }
+
+    [Fact]
+    public async Task Jam_Skip_MarksSlotFailed_AndRestartScansOnlyThatSlot()
+    {
+        using var env = new TestEnv();
+        env.Sim.JamAt.Add(4);
+        var (order, mag) = env.NewMagazine();
+
+        env.Engine.StartMagazine(order.Id, mag.Number);
+        await env.WaitForAsync(s => s.State == EngineState.Paused);
+        env.Engine.Resume(ResumeMode.SkipCurrent);
+        await env.WaitIdleAsync();
+
+        Assert.Equal(SlideState.Failed, mag.Slide(4).State);
+        Assert.Equal(5, mag.ScannedCount);
+        Assert.False(File.Exists(env.Store.JpegPath(order, mag, 4)));
+        var firstScan = mag.Slide(5).ScannedAt;
+
+        env.Engine.StartMagazine(order.Id, mag.Number);
+        await env.WaitIdleAsync();
+
+        Assert.Equal(SlideState.Scanned, mag.Slide(4).State);
+        Assert.True(File.Exists(env.Store.JpegPath(order, mag, 4)));
+        Assert.Equal(firstScan, mag.Slide(5).ScannedAt);
+    }
+
+    [Fact]
+    public async Task ReadErrorInScan_IsRetriedOnceWithoutPause()
+    {
+        using var env = new TestEnv();
+        env.Sim.SlideDelay = TimeSpan.FromMilliseconds(40);
+        env.Sim.ScanErrorAt.Add(2);
+        var (order, mag) = env.NewMagazine(capacity: 3);
+        env.Sim.MagazineCapacity = 3;
+
+        env.Engine.StartMagazine(order.Id, mag.Number);
+        await env.WaitIdleAsync();
+
+        Assert.Equal(3, mag.ScannedCount);
+        Assert.DoesNotContain("pausiert", env.Notifier.Sent.Select(n => n.Event));
+    }
+
+    [Fact]
+    public async Task StopAndAppRestart_ContinuesAtFirstOpenSlot()
+    {
+        using var env = new TestEnv();
+        env.Sim.SlideDelay = TimeSpan.FromMilliseconds(60);
+        var (order, mag) = env.NewMagazine();
+
+        env.Engine.StartMagazine(order.Id, mag.Number);
+        await env.WaitForAsync(s => s.Scanned >= 2);
+        env.Engine.Stop();
+        await env.WaitIdleAsync();
+        int done = mag.ScannedCount;
+        Assert.InRange(done, 2, 5);
+        Assert.Equal(MagazineState.Interrupted, mag.State);
+
+        env.Restart();
+        var order2 = env.Store.Find(order.Id)!;
+        var mag2 = order2.Magazine(mag.Number)!;
+        Assert.Equal(done, mag2.ScannedCount);
+        Assert.Equal(done + 1, mag2.FirstOpenPosition());
+
+        env.Engine.StartMagazine(order2.Id, mag2.Number);
+        await env.WaitIdleAsync();
+        Assert.Equal(6, mag2.ScannedCount);
+        Assert.Equal(MagazineState.NeedsReview, mag2.State);
+    }
+
+    [Fact]
+    public async Task MagazineShorterThanEntered_EndsEarlyWithActualCount()
+    {
+        using var env = new TestEnv();
+        env.Sim.MagazineCapacity = 4;
+        var (order, mag) = env.NewMagazine(capacity: 6);
+
+        env.Engine.StartMagazine(order.Id, mag.Number);
+        await env.WaitIdleAsync();
+
+        Assert.Equal(4, mag.ActualCount);
+        Assert.Equal(4, mag.ScannedCount);
+        Assert.Equal(MagazineState.NeedsReview, mag.State);
+        Assert.Null(mag.FirstOpenPosition());
+    }
+
+    [Fact]
+    public async Task UserPause_StopsBeforeNextSlide_AndResumeContinues()
+    {
+        using var env = new TestEnv();
+        env.Sim.SlideDelay = TimeSpan.FromMilliseconds(60);
+        var (order, mag) = env.NewMagazine();
+
+        env.Engine.StartMagazine(order.Id, mag.Number);
+        await env.WaitForAsync(s => s.Scanned >= 1);
+        env.Engine.RequestPause();
+        await env.WaitForAsync(s => s.State == EngineState.Paused);
+        Assert.Equal(PauseReason.User, env.Engine.GetStatus().PauseReason);
+        int atPause = mag.ScannedCount;
+        await Task.Delay(200);
+        Assert.Equal(atPause, mag.ScannedCount);
+
+        env.Engine.Resume(ResumeMode.RetryCurrent);
+        await env.WaitIdleAsync();
+        Assert.Equal(6, mag.ScannedCount);
+    }
+
+    [Fact]
+    public async Task SettingsChangeDuringMagazine_AppliesFromNextSlide_AndRecalibrates()
+    {
+        using var env = new TestEnv();
+        env.Sim.SlideDelay = TimeSpan.FromMilliseconds(60);
+        var (order, mag) = env.NewMagazine();
+
+        env.Engine.StartMagazine(order.Id, mag.Number);
+        await env.WaitForAsync(s => s.Scanned >= 1);
+        var changed = order.Settings.Clone();
+        changed.Dust = DustLevel.Off;
+        order.Settings = changed;
+        await env.WaitIdleAsync();
+
+        Assert.Equal(DustLevel.Normal, mag.Slide(1).Settings!.Dust);
+        Assert.Equal(DustLevel.Off, mag.Slide(6).Settings!.Dust);
+        Assert.True(mag.Slide(1).HasInfrared);
+        Assert.False(mag.Slide(6).HasInfrared);
+        Assert.Equal(2, mag.Calibrations.Count);
+    }
+
+    [Fact]
+    public async Task Rescan_And_Redevelop_WorkOnOneSlot()
+    {
+        using var env = new TestEnv();
+        var (order, mag) = env.NewMagazine(capacity: 3);
+        env.Sim.MagazineCapacity = 3;
+        env.Engine.StartMagazine(order.Id, mag.Number);
+        await env.WaitIdleAsync();
+
+        var (w, h) = ImagingTests.ReadJpegSize(env.Store.JpegPath(order, mag, 2));
+        await env.Engine.RedevelopAsync(order.Id, mag.Number, 2, rotation: 90);
+        var (w2, h2) = ImagingTests.ReadJpegSize(env.Store.JpegPath(order, mag, 2));
+        Assert.Equal(w, h2);
+        Assert.Equal(h, w2);
+        Assert.Equal(90, mag.Slide(2).Rotation);
+
+        env.Engine.MarkEmpty(order.Id, mag.Number, 1);
+        Assert.False(File.Exists(env.Store.JpegPath(order, mag, 1)));
+        await env.Engine.RescanAsync(order.Id, mag.Number, 1, keepIfEmpty: false);
+        Assert.Equal(SlideState.Scanned, mag.Slide(1).State);
+        Assert.True(File.Exists(env.Store.JpegPath(order, mag, 1)));
+        Assert.Equal(EngineState.Idle, env.Engine.GetStatus().State);
+    }
+
+    [Fact]
+    public async Task WithoutPositionCheck_EngineCountsItself_AndStillResumesAfterJam()
+    {
+        using var env = new TestEnv();
+        env.Options.VerifyPosition = false;
+        env.Sim.JamAt.Add(3);
+        var (order, mag) = env.NewMagazine();
+
+        env.Engine.StartMagazine(order.Id, mag.Number);
+        await env.WaitForAsync(s => s.State == EngineState.Paused);
+        Assert.Equal(3, env.Engine.GetStatus().Position);
+        env.Engine.Resume(ResumeMode.RetryCurrent);
+        await env.WaitIdleAsync();
+
+        Assert.Equal(6, mag.ScannedCount);
+        Assert.True(File.Exists(env.Store.JpegPath(order, mag, 6)));
+    }
+
+    [Fact]
+    public async Task SecondStartWhileRunning_IsRejected()
+    {
+        using var env = new TestEnv();
+        env.Sim.SlideDelay = TimeSpan.FromMilliseconds(60);
+        var (order, mag) = env.NewMagazine();
+        env.Engine.StartMagazine(order.Id, mag.Number);
+        Assert.Throws<InvalidOperationException>(() => env.Engine.StartMagazine(order.Id, mag.Number));
+        env.Engine.Stop();
+        await env.WaitIdleAsync();
+    }
+}
+
+public class StorageTests
+{
+    [Fact]
+    public void Naming_IsSafeAndStable()
+    {
+        var mag = new Magazine { Number = 3, Name = "Urlaub: Italien/1978?" };
+        Assert.Equal("03 Urlaub- Italien-1978-", Naming.MagazineFolder(mag));
+        Assert.Equal("Urlaub- Italien-1978-_007.jpg", Naming.JpegFile(mag, 7));
+        Assert.Equal("007.tif", Naming.RawFile(7));
+        Assert.Equal("Unbenannt", Naming.Sanitize("  ...  "));
+    }
+
+    [Fact]
+    public void Store_RejectsDuplicateMagazineNames_AndReloadsFromDisk()
+    {
+        using var env = new TestEnv();
+        var order = env.Store.Create("Müller", new ScanSettings { Dpi = 5000 });
+        env.Store.AddMagazine(order, "Garten", 36);
+        Assert.Throws<ArgumentException>(() => env.Store.AddMagazine(order, "garten", 50));
+        Assert.Throws<ArgumentException>(() => env.Store.AddMagazine(order, "Zu groß", 500));
+
+        order.Magazines[0].State = MagazineState.Running;
+        env.Store.Save(order);
+        var reloaded = new OrderStore(env.Root).Find(order.Id)!;
+        Assert.Equal(5000, reloaded.Settings.Dpi);
+        Assert.Equal(36, reloaded.Magazines[0].Slides.Count);
+        // "Running" on disk can only mean the app died mid-magazine.
+        Assert.Equal(MagazineState.Interrupted, reloaded.Magazines[0].State);
+    }
+
+    [Fact]
+    public void DurationStats_ReturnsMedianPerSettings()
+    {
+        using var env = new TestEnv();
+        var stats = new DurationStats(Path.Combine(env.Root, "z.json"));
+        Assert.Null(stats.Median("a"));
+        foreach (double d in new[] { 100.0, 120.0, 500.0 }) stats.Add("a", d);
+        Assert.Equal(120.0, stats.Median("a")!.Value);
+        Assert.Equal(120.0, new DurationStats(Path.Combine(env.Root, "z.json")).Median("a")!.Value);
+    }
+}

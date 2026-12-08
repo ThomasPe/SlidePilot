@@ -1,0 +1,108 @@
+@page "/einstellungen"
+@inject AppSettingsStore SettingsStore
+@inject RunInfo Info
+
+<PageTitle>Einstellungen – DiaScan</PageTitle>
+
+<header class="head">
+    <h1>Einstellungen</h1>
+    <div class="sub">Gespeichert in <code>@SettingsStore.FilePath</code></div>
+</header>
+
+@if (_saved)
+{
+    <div class="note" role="status">Gespeichert.@(_needsRestart ? " Speicherort, Port, Netzwerkfreigabe und Simulator gelten nach einem Neustart der App." : "")</div>
+}
+
+@{ var a = SettingsStore.Current; }
+
+<section class="card stack" aria-label="Neue Aufträge">
+    <span class="label">Voreinstellung für neue Aufträge</span>
+    <div class="formrow">
+        <label class="field"><span>Auflösung</span>
+            <select @bind="a.Defaults.Dpi">
+                @foreach (int dpi in new[] { 250, 500, 1000, 2500, 5000 })
+                {
+                    <option value="@dpi">@dpi dpi</option>
+                }
+            </select>
+        </label>
+        <label class="field"><span>Magic Touch</span>
+            <select @bind="a.Defaults.Dust">
+                <option value="@DustLevel.Off">aus</option>
+                <option value="@DustLevel.Normal">normal</option>
+                <option value="@DustLevel.Strong">stark</option>
+            </select>
+        </label>
+        <label class="field"><span>JPEG-Qualität</span><input type="number" min="50" max="100" @bind="a.Defaults.JpegQuality" /></label>
+        <label class="check"><input type="checkbox" @bind="a.Defaults.AutoExposure" /> Auto Exposure</label>
+        <label class="check"><input type="checkbox" @bind="a.Defaults.AutoContrast" /> Auto Contrast</label>
+        <label class="check"><input type="checkbox" @bind="a.Defaults.AutoBalance" /> Auto Balance</label>
+        <label class="check"><input type="checkbox" @bind="a.Defaults.AutoCrop" /> Zuschnitt</label>
+        <label class="check"><input type="checkbox" @bind="a.Defaults.KeepRaw" /> Rohdaten behalten</label>
+    </div>
+</section>
+
+<section class="card stack" aria-label="Scan-Ablauf">
+    <span class="label">Scan-Ablauf</span>
+    <div class="formrow">
+        <label class="field"><span>Neu kalibrieren nach Pause ab (Minuten)</span><input type="number" min="1" max="600" @bind="a.Engine.RecalibrateAfterPauseMinutes" /></label>
+        <label class="field"><span>Erinnerung bei Pause alle (Minuten)</span><input type="number" min="1" max="120" @bind="a.Engine.ReminderMinutes" /></label>
+        <label class="check"><input type="checkbox" @bind="a.Engine.TrustLastFrame" /> Magazinende vom Scanner übernehmen</label>
+        <label class="check"><input type="checkbox" @bind="a.Engine.VerifyPosition" /> Fachposition nach jeder Bewegung prüfen</label>
+    </div>
+    <label class="field wide"><span>Webhook für Benachrichtigungen (leer: keiner)</span><input type="url" @bind="a.Engine.WebhookUrl" placeholder="http://homeassistant.local:8123/api/webhook/…" /></label>
+    <p class="hint">Die App sendet bei „Magazin fertig“, bei jeder Pause wegen eines Fehlers und als Erinnerung ein JSON mit Ereignis, Text, Kunde, Magazin und Fach an diese Adresse.</p>
+</section>
+
+<section class="card stack" aria-label="Entwicklung">
+    <span class="label">Entwicklung der Bilder</span>
+    <div class="formrow">
+        <label class="field"><span>Gamma</span><input type="number" min="1" max="3" step="0.05" @bind="a.Engine.Develop.Gamma" /></label>
+        <label class="field"><span>Leeres Fach ab Helligkeit (0–1)</span><input type="number" min="0.5" max="1" step="0.01" @bind="a.Engine.Develop.EmptyMinMean" /></label>
+        <label class="field"><span>Sehr dunkel bis Helligkeit (0–1)</span><input type="number" min="0" max="0.5" step="0.01" @bind="a.Engine.Develop.DarkMaxMean" /></label>
+    </div>
+    <p class="hint">Diese Werte sind Startwerte und noch nicht an echten Scans geprüft. Gelten ab dem nächsten Dia.</p>
+</section>
+
+<section class="card stack" aria-label="Programm">
+    <span class="label">Programm (gilt nach Neustart)</span>
+    <label class="field wide"><span>Speicherort der Aufträge</span><input @bind="a.DataRoot" /></label>
+    <div class="formrow">
+        <label class="field"><span>Port</span><input type="number" min="1024" max="65535" @bind="a.Port" /></label>
+        <label class="check"><input type="checkbox" @bind="a.StatusboardInLan" /> Statusboard im lokalen Netz freigeben</label>
+        <label class="check"><input type="checkbox" @bind="a.OpenWindow" /> Beim Start ein Fenster öffnen</label>
+        <label class="check"><input type="checkbox" @bind="a.UseSimulator" /> Simulator statt Scanner</label>
+    </div>
+    <p class="hint">Aktuell: Daten in <code>@Info.DataRoot</code>, @(Info.Simulator ? "Simulator" : "Scanner über USB"), Statusboard unter <code>@Info.Url/status</code>.</p>
+</section>
+
+<div class="buttons">
+    <button class="btn primary" @onclick="Save">Speichern</button>
+</div>
+
+@code {
+    private bool _saved;
+    private bool _needsRestart;
+    private string _before = "";
+
+    protected override void OnInitialized() => _before = RestartKey();
+
+    private string RestartKey()
+    {
+        var a = SettingsStore.Current;
+        return $"{a.DataRoot}|{a.Port}|{a.StatusboardInLan}|{a.UseSimulator}";
+    }
+
+    private void Save()
+    {
+        var a = SettingsStore.Current;
+        a.Defaults.JpegQuality = Math.Clamp(a.Defaults.JpegQuality, 50, 100);
+        a.Engine.RecalibrateAfterPauseMinutes = Math.Max(1, a.Engine.RecalibrateAfterPauseMinutes);
+        a.Engine.ReminderMinutes = Math.Max(1, a.Engine.ReminderMinutes);
+        a.Engine.Develop.Gamma = Math.Clamp(a.Engine.Develop.Gamma, 1.0, 3.0);
+        SettingsStore.Save();
+        _needsRestart = RestartKey() != _before;
+        _saved = true;
+    }
+}

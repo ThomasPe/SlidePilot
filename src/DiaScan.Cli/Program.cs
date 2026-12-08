@@ -1,171 +1,261 @@
-using DiaScan.Core.Imaging;
-using DiaScan.Core.Models;
-using DiaScan.Core.Protocol;
-using DiaScan.Core.Transport;
+using System.Net.Http.Json;
+using System.Text.Json;
 
-if (args.Length == 0 || args.Contains("--help") || args.Contains("-h"))
+// diascan: command line for the running DiaScan app. Talks to its local HTTP interface,
+// so everything goes through the same scan engine as the UI.
+
+const string Help = """
+    diascan – Kommandozeile für die laufende DiaScan-App
+
+      diascan status                         Zustand des Scanners und des laufenden Magazins
+      diascan watch                          Zustand alle 2 s, endet bei Pause oder Ende (Exit-Code 2 bei Pause)
+      diascan orders                         Alle Aufträge
+      diascan order new <Kunde> [--dpi N]    Auftrag anlegen
+      diascan order show <Auftrag>           Magazine eines Auftrags
+      diascan magazine add <Auftrag> <Name> <Größe>
+      diascan start <Auftrag> <Magazin-Nr>   Magazin starten oder fortsetzen
+      diascan pause | stop
+      diascan resume [--skip]                Fortsetzen; --skip überspringt das aktuelle Fach
+      diascan rescan <Auftrag> <Magazin-Nr> <Fach>
+      diascan device connect|next|prev|reload|calibrate
+      diascan device goto <Fach>
+      diascan log [Zeilen]
+      diascan sim stau|lesefehler|leer|dunkel <Fach>   (nur Simulator)
+
+    <Auftrag> ist die Auftrags-ID oder der eindeutige Kundenname.
+    Optionen: --url http://localhost:8080 (oder Umgebungsvariable DIASCAN_URL), --json
+    """;
+
+var list = args.ToList();
+bool json = Take(list, "--json");
+string baseUrl = TakeValue(list, "--url") ?? Environment.GetEnvironmentVariable("DIASCAN_URL") ?? "http://localhost:8080";
+string? dpi = TakeValue(list, "--dpi");
+bool skip = Take(list, "--skip");
+
+if (list.Count == 0 || list[0] is "help" or "--help" or "-h")
 {
-    Console.WriteLine("""
-        DiaScan CLI — Reflecta DigitDia 6000 & PIE USB Scanner Tool (Windows usbscan.sys)
-
-        Usage:
-          DiaScan.Cli probe [--mock]                        Enumerate scanners and dump INQUIRY + 0xDD + 0xD7
-          DiaScan.Cli slide <next|prev|reload|goto N> [--mock]
-          DiaScan.Cli scan [--dpi 250] [--bits 16] [--ir] [--out slide.tif] [--mock]
-          DiaScan.Cli batch [--from 1] [--to 50] [--dpi 2500] [--bits 16] [--ir] [--out-dir .\scans] [--prefix Mag01] [--mock]
-        """);
+    Console.WriteLine(Help);
     return 0;
 }
 
-bool useMock = args.Contains("--mock");
-string cmd = args[0].ToLowerInvariant();
+using var http = new HttpClient { BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/"), Timeout = TimeSpan.FromMinutes(30) };
+http.DefaultRequestHeaders.Add("X-DiaScan", "1");
 
-if (cmd == "probe" && !useMock)
+try
 {
-    var devices = UsbscanTransport.EnumerateDevices(filterKnownOnly: false);
-    Console.WriteLine($"Found {devices.Count} Windows usbscan.sys device(s):");
-    foreach (var d in devices)
+    switch (list[0])
     {
-        bool supported = ScannerModelRegistry.IsSupportedUsbId(d.VendorId, d.ProductId);
-        Console.WriteLine($"  {d.DevicePath}: VID=0x{d.VendorId:X4} PID=0x{d.ProductId:X4} bcd=0x{d.BcdDevice:X4} {(supported ? "[PIE/Reflecta]" : "[Other]")}");
-    }
-    if (devices.Count == 0)
-    {
-        Console.WriteLine("No connected scanners found. Pass --mock to test against the DigitDia 6000 simulator.");
-        return 0;
-    }
-}
+        case "status":
+            PrintStatus(await Get("api/status"));
+            return 0;
 
-using var scanner = OpenScanner(useMock);
+        case "watch":
+            while (true)
+            {
+                var s = await Get("api/status");
+                PrintStatus(s);
+                string state = s.GetProperty("state").GetString()!;
+                if (state == "Paused") return 2;
+                if (state == "Idle") return 0;
+                await Task.Delay(2000);
+            }
 
-switch (cmd)
-{
-    case "probe":
-    {
-        var inq = scanner.Inquiry;
-        Console.WriteLine($"Model:         {scanner.Profile.DisplayName}");
-        Console.WriteLine($"Device Path:   {scanner.DevicePath} ({(scanner.IsUsb2HighSpeed ? "USB 2.0" : "USB 1.1")})");
-        Console.WriteLine($"Vendor/Prod:   '{inq.Vendor}' / '{inq.Product}' (Sig='{inq.Signature}')");
-        Console.WriteLine($"Firmware:      {inq.FirmwareVersion} | PIE Model ID: 0x{inq.PieModelId:X4} | Cap[0x64]: 0x{inq.CapabilityFlags:X2}");
-        Console.WriteLine($"Optical DPI:   {inq.MaxOpticalDpi} | Max Width: {inq.MaxOpticalScanWidthPx} px");
-        Console.WriteLine($"Valid DPIs:    {string.Join(", ", scanner.Profile.SupportedDpis)}");
-
-        var st = await scanner.GetStatusAsync();
-        Console.WriteLine($"Status (0xDD): Slide={st.CurrentSlideIndex}, FeederReady={st.IsSlideFeederReady}, LastFrame={st.IsLastFrame}, Flags=0x{st.StatusFlags:X2}");
-
-        var cal = await scanner.ReadCalibrationInfoAsync();
-        Console.WriteLine($"Calib  (0xD7): IT=[{string.Join(",", cal.IntegrationTime)}] Gain=[{string.Join(",", cal.Gain)}] ADC=[{string.Join(",", cal.AdcOffset)}] MinIT={cal.MinIntegrationTime}");
-        break;
-    }
-
-    case "slide":
-    {
-        string action = args.Length > 1 ? args[1].ToLowerInvariant() : "status";
-        ScannerStatus st = action switch
+        case "orders":
         {
-            "next" => await scanner.NextSlideAsync(),
-            "prev" => await scanner.PreviousSlideAsync(),
-            "reload" => await scanner.ReloadMagazineAsync(),
-            "goto" when args.Length > 2 && ushort.TryParse(args[2], out ushort n) => await scanner.GoToSlideAsync(n),
-            _ => await scanner.GetStatusAsync()
-        };
-        Console.WriteLine($"Slide={st.CurrentSlideIndex}, FeederReady={st.IsSlideFeederReady}, LastFrame={st.IsLastFrame}");
-        break;
-    }
-
-    case "scan":
-    {
-        ushort dpi = ParseUShortArg(args, "--dpi", scanner.Profile.SupportedDpis[0]);
-        int bits = ParseIntArg(args, "--bits", 16);
-        bool ir = args.Contains("--ir");
-        string outPath = ParseStringArg(args, "--out", $"slide_{dpi}dpi.tif");
-
-        var req = new ScanRequest(
-            Dpi: dpi,
-            BitDepth: bits == 8 ? ScanBitDepth.Bits8 : ScanBitDepth.Bits16,
-            ColorMode: ir ? ScanColorMode.RgbInfrared : ScanColorMode.Rgb,
-            Quality: ScanQuality.Normal,
-            AreaInches: ScanRectInches.Full35mmSlide);
-
-        var prog = new Progress<ScanProgress>(p => Console.Write($"\r{p.Stage,-55} ({p.Fraction * 100:0.0}%)"));
-        var img = await scanner.ScanSlideAsync(req, prog);
-        Console.WriteLine();
-
-        TiffWriter.SaveRgbTiff(outPath, img);
-        Console.WriteLine($"Saved RGB TIFF: {Path.GetFullPath(outPath)} ({img.Width}x{img.Height}, {img.BitsPerChannel}-bit)");
-
-        if (img.HasInfrared)
-        {
-            string irPath = Path.Combine(
-                Path.GetDirectoryName(outPath) ?? ".",
-                $"{Path.GetFileNameWithoutExtension(outPath)}_ir.tif");
-            TiffWriter.SaveInfraredTiff(irPath, img);
-            Console.WriteLine($"Saved IR  TIFF: {Path.GetFullPath(irPath)}");
+            var orders = await Get("api/orders");
+            if (json) return Raw(orders);
+            foreach (var o in orders.EnumerateArray())
+            {
+                Console.WriteLine($"{Str(o, "id")}  {Str(o, "customer"),-24} {o.GetProperty("done").GetInt32()} von {o.GetProperty("slots").GetInt32()} Fächern, {o.GetProperty("dpi").GetInt32()} dpi");
+            }
+            return 0;
         }
-        break;
-    }
 
-    case "batch":
+        case "order" when Arg(1) == "new":
+        {
+            var created = await Post("api/orders", new { customer = Need(2, "Kunde"), dpi = dpi is null ? (int?)null : int.Parse(dpi) });
+            if (json) return Raw(created);
+            Console.WriteLine($"Auftrag angelegt: {Str(created, "id")} ({Str(created, "customer")})");
+            return 0;
+        }
+
+        case "order" when Arg(1) == "show":
+        {
+            var order = await Get($"api/orders/{await OrderId(Need(2, "Auftrag"))}");
+            if (json) return Raw(order);
+            Console.WriteLine($"{Str(order, "customer")} ({Str(order, "id")})");
+            foreach (var m in order.GetProperty("magazines").EnumerateArray())
+            {
+                var slides = m.GetProperty("slides").EnumerateArray().ToList();
+                int scanned = slides.Count(x => Str(x, "state") == "Scanned"), empty = slides.Count(x => Str(x, "state") == "Empty"), failed = slides.Count(x => Str(x, "state") == "Failed");
+                Console.WriteLine($"  {m.GetProperty("number").GetInt32():D2}  {Str(m, "name"),-28} {m.GetProperty("capacity").GetInt32(),3}  {State(Str(m, "state")),-16} {scanned} Dias, {empty} leer, {failed} fehlgeschlagen");
+            }
+            return 0;
+        }
+
+        case "magazine" when Arg(1) == "add":
+        {
+            var mag = await Post($"api/orders/{await OrderId(Need(2, "Auftrag"))}/magazines", new { name = Need(3, "Name"), capacity = int.Parse(Need(4, "Größe")) });
+            if (json) return Raw(mag);
+            Console.WriteLine($"Magazin {mag.GetProperty("number").GetInt32():D2} „{Str(mag, "name")}“ hinzugefügt.");
+            return 0;
+        }
+
+        case "start":
+            return Ok(await Post($"api/orders/{await OrderId(Need(1, "Auftrag"))}/magazines/{int.Parse(Need(2, "Magazin-Nr"))}/start"), "Gestartet.");
+        case "pause":
+            return Ok(await Post("api/scan/pause"), "Pause nach dem laufenden Dia.");
+        case "stop":
+            return Ok(await Post("api/scan/stop"), "Gestoppt.");
+        case "resume":
+            return Ok(await Post($"api/scan/resume?mode={(skip ? "skip" : "retry")}"), skip ? "Weiter mit dem nächsten Fach." : "Fortgesetzt.");
+        case "rescan":
+            return Ok(await Post($"api/orders/{await OrderId(Need(1, "Auftrag"))}/magazines/{int.Parse(Need(2, "Magazin-Nr"))}/slides/{int.Parse(Need(3, "Fach"))}/rescan"), "Nachgescannt.");
+
+        case "device":
+        {
+            string cmd = Need(1, "Befehl");
+            string path = cmd switch
+            {
+                "connect" or "next" or "prev" or "reload" or "calibrate" => $"api/device/{cmd}",
+                "goto" => $"api/device/goto?pos={int.Parse(Need(2, "Fach"))}",
+                _ => throw new ArgumentException($"Unbekannter Gerätebefehl „{cmd}“.")
+            };
+            var result = await Post(path);
+            if (json) return Raw(result);
+            Console.WriteLine(result.TryGetProperty("currentSlide", out var cur)
+                ? $"Scanner steht auf Fach {cur.GetInt32()}{(result.GetProperty("lastFrame").GetBoolean() ? " (letztes Dia)" : "")}."
+                : "Erledigt.");
+            return 0;
+        }
+
+        case "log":
+        {
+            var lines = await Get($"api/log?lines={(Arg(1) is { } n ? int.Parse(n) : 40)}");
+            foreach (var line in lines.EnumerateArray()) Console.WriteLine(line.GetString());
+            return 0;
+        }
+
+        case "sim":
+            return Ok(await Post($"api/sim/{Need(1, "Art")}?pos={int.Parse(Need(2, "Fach"))}"), "Vorgemerkt.");
+
+        default:
+            Console.Error.WriteLine($"Unbekannter Befehl „{list[0]}“.\n");
+            Console.Error.WriteLine(Help);
+            return 1;
+    }
+}
+catch (HttpRequestException ex) when (ex.StatusCode is null)
+{
+    Console.Error.WriteLine($"DiaScan ist unter {baseUrl} nicht erreichbar. Läuft die App? ({ex.Message})");
+    return 1;
+}
+catch (Exception ex) when (ex is ArgumentException or FormatException or InvalidOperationException or HttpRequestException)
+{
+    Console.Error.WriteLine($"Fehler: {ex.Message}");
+    return 1;
+}
+
+// ------------------------------------------------------------------ helpers
+
+string? Arg(int i) => i < list.Count ? list[i] : null;
+string Need(int i, string name) => Arg(i) ?? throw new ArgumentException($"Angabe fehlt: {name}. Hilfe: diascan help");
+
+async Task<JsonElement> Get(string path) => await Read(await http.GetAsync(path));
+
+async Task<JsonElement> Post(string path, object? body = null) =>
+    await Read(body is null ? await http.PostAsync(path, null) : await http.PostAsJsonAsync(path, body));
+
+static async Task<JsonElement> Read(HttpResponseMessage response)
+{
+    string text = await response.Content.ReadAsStringAsync();
+    JsonElement doc = default;
+    if (text.Length > 0)
     {
-        int from = ParseIntArg(args, "--from", 1);
-        int to = ParseIntArg(args, "--to", 50);
-        ushort dpi = ParseUShortArg(args, "--dpi", scanner.Profile.SupportedDpis[0]);
-        int bits = ParseIntArg(args, "--bits", 16);
-        bool ir = args.Contains("--ir");
-        string outDir = ParseStringArg(args, "--out-dir", "scans");
-        string prefix = ParseStringArg(args, "--prefix", "Mag01");
-
-        var slideReq = new ScanRequest(
-            Dpi: dpi,
-            BitDepth: bits == 8 ? ScanBitDepth.Bits8 : ScanBitDepth.Bits16,
-            ColorMode: ir ? ScanColorMode.RgbInfrared : ScanColorMode.Rgb,
-            Quality: ScanQuality.Normal,
-            AreaInches: ScanRectInches.Full35mmSlide,
-            Calibration: CalibrationMode.CalibrateOncePerBatch);
-
-        var batchReq = new BatchScanRequest(from, to, outDir, prefix, slideReq);
-        var prog = new Progress<BatchSlideEvent>(ev => Console.WriteLine($"  [{ev.State}] {ev.Message}"));
-        var summary = await scanner.BatchScanMagazineAsync(batchReq, prog);
-        Console.WriteLine($"Batch done: {summary.SlidesSaved} saved, {summary.SlidesFailed} failed in {summary.Elapsed:mm\\:ss} -> {Path.GetFullPath(outDir)}");
-        break;
+        try
+        {
+            doc = JsonDocument.Parse(text).RootElement;
+        }
+        catch (JsonException)
+        {
+            throw new InvalidOperationException($"Unerwartete Antwort ({(int)response.StatusCode}): {text[..Math.Min(200, text.Length)]}");
+        }
     }
-
-    default:
-        Console.Error.WriteLine($"Unknown command '{cmd}'. Run with --help.");
-        return 1;
+    if (response.IsSuccessStatusCode) return doc;
+    string message = doc.ValueKind == JsonValueKind.Object && doc.TryGetProperty("error", out var e) ? e.GetString() ?? "" : $"HTTP {(int)response.StatusCode}";
+    throw new InvalidOperationException(message);
 }
 
-return 0;
-
-static PieScannerDevice OpenScanner(bool mock)
+async Task<string> OrderId(string idOrName)
 {
-    if (mock)
+    var orders = (await Get("api/orders")).EnumerateArray().ToList();
+    var byId = orders.FirstOrDefault(o => Str(o, "id") == idOrName);
+    if (byId.ValueKind == JsonValueKind.Object) return idOrName;
+    var byName = orders.Where(o => string.Equals(Str(o, "customer"), idOrName, StringComparison.OrdinalIgnoreCase)).ToList();
+    return byName.Count switch
     {
-        return PieScannerDevice.ConnectMock(log: msg => Console.WriteLine($"[LOG] {msg}"));
-    }
+        1 => Str(byName[0], "id"),
+        0 => throw new ArgumentException($"Kein Auftrag „{idOrName}“ gefunden."),
+        _ => throw new ArgumentException($"Mehrere Aufträge heißen „{idOrName}“. Bitte die ID verwenden (diascan orders).")
+    };
+}
 
-    var devices = UsbscanTransport.EnumerateDevices(filterKnownOnly: true);
-    if (devices.Count == 0)
+void PrintStatus(JsonElement s)
+{
+    if (json)
     {
-        throw new InvalidOperationException("No supported PIE/Reflecta USB scanner found on \\\\.\\Usbscan0..15. Use --mock to run with the DigitDia 6000 simulator.");
+        Raw(s);
+        return;
     }
-    return PieScannerDevice.ConnectUsbscan(devices[0].DevicePath, log: msg => Console.WriteLine($"[LOG] {msg}"));
+    string state = Str(s, "state");
+    string device = $"{Str(s, "device")}{(s.GetProperty("deviceConnected").GetBoolean() ? "" : " (nicht verbunden)")}";
+    if (state == "Idle")
+    {
+        Console.WriteLine($"Bereit. Scanner: {device}. {Str(s, "message")}".TrimEnd());
+        return;
+    }
+    string finish = s.GetProperty("finishAt").ValueKind == JsonValueKind.String
+        ? $", fertig um {s.GetProperty("finishAt").GetDateTimeOffset().ToLocalTime():HH:mm}"
+        : "";
+    Console.WriteLine($"{(state == "Paused" ? "PAUSIERT" : "Läuft")}: {Str(s, "customer")} / {Str(s, "magazine")}, Fach {s.GetProperty("position").GetInt32()} von {s.GetProperty("capacity").GetInt32()}, "
+                      + $"{s.GetProperty("scanned").GetInt32()} gesichert, {s.GetProperty("empty").GetInt32()} leer{finish}");
+    if (state == "Paused") Console.WriteLine($"  {Str(s, "message")}");
 }
 
-static ushort ParseUShortArg(string[] a, string name, ushort fallback)
+int Ok(JsonElement result, string text)
 {
-    int idx = Array.IndexOf(a, name);
-    return idx >= 0 && idx + 1 < a.Length && ushort.TryParse(a[idx + 1], out ushort v) ? v : fallback;
+    if (json) return Raw(result);
+    Console.WriteLine(text);
+    return 0;
 }
 
-static int ParseIntArg(string[] a, string name, int fallback)
+static int Raw(JsonElement e)
 {
-    int idx = Array.IndexOf(a, name);
-    return idx >= 0 && idx + 1 < a.Length && int.TryParse(a[idx + 1], out int v) ? v : fallback;
+    Console.WriteLine(JsonSerializer.Serialize(e, new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
+    return 0;
 }
 
-static string ParseStringArg(string[] a, string name, string fallback)
+static string Str(JsonElement e, string name) =>
+    e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
+
+static string State(string s) => s switch
 {
-    int idx = Array.IndexOf(a, name);
-    return idx >= 0 && idx + 1 < a.Length ? a[idx + 1] : fallback;
+    "Open" => "offen",
+    "Running" => "läuft",
+    "Paused" => "pausiert",
+    "Interrupted" => "unterbrochen",
+    "NeedsReview" => "zu kontrollieren",
+    "Done" => "fertig",
+    _ => s
+};
+
+static bool Take(List<string> a, string flag) => a.Remove(flag);
+
+static string? TakeValue(List<string> a, string flag)
+{
+    int i = a.IndexOf(flag);
+    if (i < 0 || i + 1 >= a.Count) return null;
+    string value = a[i + 1];
+    a.RemoveRange(i, 2);
+    return value;
 }

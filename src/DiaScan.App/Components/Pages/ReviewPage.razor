@@ -1,0 +1,162 @@
+@page "/auftrag/{Id}/kontrolle"
+@page "/auftrag/{Id}/kontrolle/{Number:int}"
+@inherits LiveComponent
+
+@if (_order is null)
+{
+    <h1>Auftrag nicht gefunden</h1>
+    <p><a href="">Zu den Aufträgen</a></p>
+    return;
+}
+
+<PageTitle>Kontrolle – @_order.Customer</PageTitle>
+
+@{
+    var mag = _mag;
+    var status = Engine.GetStatus();
+    bool busy = status.State != EngineState.Idle;
+}
+
+<OrderHeader Order="_order" Tab="kontrolle"
+             Title="@(mag is null ? _order.Customer : $"{mag.Number:D2} {mag.Name}")"
+             Sub="@(mag is null ? "Kontrolle" : $"Kontrolle · {mag.ScannedCount} Dias · {mag.EmptyCount} leer · {mag.FailedCount} fehlgeschlagen")" />
+
+@if (Error is not null)
+{
+    <div class="alert" role="alert">@Error</div>
+}
+
+<div class="magpicker">
+    @foreach (var m in _order.Magazines.Where(m => m.HandledCount > 0))
+    {
+        <a href="auftrag/@_order.Id/kontrolle/@m.Number" class="chip @(m.Number == mag?.Number ? "active" : "")">@m.Number.ToString("D2") @m.Name</a>
+    }
+</div>
+
+@if (mag is null)
+{
+    <p class="hint">Noch kein Magazin gescannt.</p>
+    return;
+}
+
+<div class="reviewrow">
+    <section class="grid" aria-label="Alle Fächer">
+        @foreach (var slide in mag.Slides.Where(x => x.Position <= mag.EffectiveCount))
+        {
+            var pos = slide.Position;
+            <button class="cell @(pos == _selected ? "selected" : "") @(slide.Flags.Count > 0 || slide.State == SlideState.Failed ? "flag" : "")" @onclick="() => _selected = pos">
+                @if (slide.State == SlideState.Scanned)
+                {
+                    <img src="@Media(mag, pos, "klein")" alt="Fach @pos" loading="lazy" />
+                }
+                else
+                {
+                    <div class="empty">@(slide.State switch { SlideState.Empty => "leer", SlideState.Failed => "Fehler", _ => "offen" })</div>
+                }
+                <span>@Fmt.Number(pos)@(slide.Flags.Count > 0 ? " · " + slide.Flags[0] : "")</span>
+            </button>
+        }
+    </section>
+
+    <aside class="detail">
+        @if (_selected is int sel && sel <= mag.EffectiveCount)
+        {
+            var rec = mag.Slide(sel);
+            <div class="card">
+                <span class="label">Fach @Fmt.Number(sel)</span>
+                @if (rec.State == SlideState.Scanned)
+                {
+                    <img class="detailimg" src="@Media(mag, sel, "vorschau")" alt="Fach @sel groß" />
+                    <span class="small">@(rec.Settings?.Dpi) dpi · Magic Touch @Fmt.Dust(rec.Settings?.Dust ?? DustLevel.Off) · @rec.DurationSeconds.ToString("0") s@(rec.Flags.Count > 0 ? " · " + string.Join(", ", rec.Flags) : "")</span>
+                    <div class="buttons">
+                        <button class="btn small" disabled="@_working" @onclick="() => Rotate(sel, -90)">Links drehen</button>
+                        <button class="btn small" disabled="@_working" @onclick="() => Rotate(sel, 90)">Rechts drehen</button>
+                        <a class="btn small" href="@Media(mag, sel, "voll")" target="_blank">In voller Größe</a>
+                    </div>
+                }
+                else
+                {
+                    <p class="small">@(rec.State switch
+                    {
+                        SlideState.Empty => "Als leer erkannt. Es gibt keine Datei, die Nummer bleibt frei.",
+                        SlideState.Failed => rec.Error ?? "Scan fehlgeschlagen.",
+                        _ => "Noch nicht gescannt."
+                    })</p>
+                }
+                <div class="buttons">
+                    <button class="btn small" disabled="@(busy || _working)" @onclick="() => Rescan(sel, rec.State == SlideState.Empty)">@(rec.State == SlideState.Empty ? "Trotzdem scannen" : "Nachscannen")</button>
+                    @if (rec.State != SlideState.Empty)
+                    {
+                        <button class="btn small" disabled="@_working" @onclick="() => MarkEmpty(sel)">Als leer markieren</button>
+                    }
+                </div>
+                @if (busy)
+                {
+                    <span class="small">Nachscannen geht, sobald kein Magazin läuft.</span>
+                }
+                @if (_working)
+                {
+                    <span class="small">Wird bearbeitet …</span>
+                }
+            </div>
+        }
+        else
+        {
+            <div class="card"><span class="small">Ein Fach anklicken, um es groß zu sehen, zu drehen oder nachzuscannen.</span></div>
+        }
+
+        <div class="card">
+            @if (mag.State == MagazineState.NeedsReview)
+            {
+                <button class="btn primary" @onclick="() => SetDone(true)">Kontrolle abschließen</button>
+            }
+            else if (mag.State == MagazineState.Done)
+            {
+                <span class="badge done">Kontrolle abgeschlossen</span>
+                <button class="link" @onclick="() => SetDone(false)">Wieder öffnen</button>
+            }
+            else
+            {
+                <span class="small">Dieses Magazin ist noch nicht fertig gescannt (@Fmt.State(mag.State)).</span>
+            }
+        </div>
+    </aside>
+</div>
+
+@code {
+    [Parameter] public string Id { get; set; } = "";
+    [Parameter] public int? Number { get; set; }
+    private Order? _order;
+    private Magazine? _mag;
+    private int? _selected;
+    private bool _working;
+
+    protected override void OnParametersSet()
+    {
+        _order = Store.Find(Id);
+        var previous = _mag;
+        _mag = _order is null ? null
+            : Number is not null ? _order.Magazine(Number.Value)
+            : _order.Magazines.FirstOrDefault(m => m.State == MagazineState.NeedsReview) ?? _order.Magazines.FirstOrDefault(m => m.HandledCount > 0);
+        if (!ReferenceEquals(previous, _mag)) _selected = null;
+    }
+
+    private string Media(Magazine m, int pos, string kind) =>
+        $"media/{Id}/{m.Number}/{pos}/{kind}?v={m.Slide(pos).ScannedAt?.Ticks}-{m.Slide(pos).Rotation}";
+
+    private async Task Work(Func<Task> action)
+    {
+        _working = true;
+        await RunAsync(action);
+        _working = false;
+    }
+
+    private Task Rotate(int pos, int delta) =>
+        Work(() => Engine.RedevelopAsync(Id, _mag!.Number, pos, _mag.Slide(pos).Rotation + delta));
+
+    private Task Rescan(int pos, bool keepIfEmpty) =>
+        Work(() => Engine.RescanAsync(Id, _mag!.Number, pos, keepIfEmpty));
+
+    private void MarkEmpty(int pos) => Run(() => Engine.MarkEmpty(Id, _mag!.Number, pos));
+    private void SetDone(bool done) => Run(() => Engine.SetReviewed(Id, _mag!.Number, done));
+}
