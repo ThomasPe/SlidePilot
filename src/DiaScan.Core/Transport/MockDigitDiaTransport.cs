@@ -258,28 +258,38 @@ public sealed class MockDigitDiaTransport : IUsbBridgeTransport
                 _state = BridgeState.DataIn;
                 break;
 
-            case 0xD7: // READ_CALIBRATION_INFO (103 bytes)
+            case 0xD7: // READ_CALIBRATION_INFO (103 bytes, real DD6000 offsets)
                 _dataInBuf = new byte[103];
-                BinaryPrimitives.WriteUInt16LittleEndian(_dataInBuf.AsSpan(0x00, 2), 1450); // IT R
-                BinaryPrimitives.WriteUInt16LittleEndian(_dataInBuf.AsSpan(0x02, 2), 1320); // IT G
-                BinaryPrimitives.WriteUInt16LittleEndian(_dataInBuf.AsSpan(0x04, 2), 1680); // IT B
-                _dataInBuf[0x06] = 12; _dataInBuf[0x07] = 11; _dataInBuf[0x08] = 14;         // ADC R/G/B
-                _dataInBuf[0x0C] = 28; _dataInBuf[0x0D] = 26; _dataInBuf[0x0E] = 31;         // Gain R/G/B
-                BinaryPrimitives.WriteUInt16LittleEndian(_dataInBuf.AsSpan(0x26, 2), 1100); // IT IR
-                _dataInBuf[0x28] = 10;                                                       // ADC IR
-                _dataInBuf[0x2A] = 24;                                                       // Gain IR
-                BinaryPrimitives.WriteUInt16LittleEndian(_dataInBuf.AsSpan(0x3E, 2), 120);  // MinIT
+                BinaryPrimitives.WriteUInt16LittleEndian(_dataInBuf.AsSpan(60, 2), 4100); // IT R
+                BinaryPrimitives.WriteUInt16LittleEndian(_dataInBuf.AsSpan(62, 2), 4100); // IT G
+                BinaryPrimitives.WriteUInt16LittleEndian(_dataInBuf.AsSpan(64, 2), 4100); // IT B
+                _dataInBuf[66] = 46; _dataInBuf[67] = 51; _dataInBuf[68] = 52;            // ADC Offset R/G/B
+                _dataInBuf[72] = 44; _dataInBuf[73] = 25; _dataInBuf[74] = 33;            // Gain R/G/B
+                _dataInBuf[75] = 0x05;                                                    // Light
+                BinaryPrimitives.WriteUInt16LittleEndian(_dataInBuf.AsSpan(98, 2), 4100); // IT IR
+                _dataInBuf[100] = 51;                                                     // ADC Offset IR
+                _dataInBuf[102] = 36;                                                     // Gain IR
                 _dataInPos = 0;
                 _state = BridgeState.DataIn;
                 break;
 
-            case 0x0F: // GET_PARAM (18 bytes)
+            case 0x18: // SCSI_COPY: CCD mask (0x00 = active pixel)
+            {
+                int maskLen = (_cdb[2] << 16) | (_cdb[3] << 8) | _cdb[4];
+                _dataInBuf = new byte[Math.Max(1, maskLen)];
+                _dataInPos = 0;
+                _state = BridgeState.DataIn;
+                break;
+            }
+
+            case 0x0F: // GET_PARAM (18 bytes, real DD6000 offsets: [4..5] = payload bytes/line)
                 _dataInBuf = new byte[18];
                 BinaryPrimitives.WriteUInt16LittleEndian(_dataInBuf.AsSpan(0, 2), (ushort)_lastWidthPx);
                 BinaryPrimitives.WriteUInt16LittleEndian(_dataInBuf.AsSpan(2, 2), (ushort)_lastHeightLines);
+                BinaryPrimitives.WriteUInt16LittleEndian(_dataInBuf.AsSpan(4, 2), (ushort)(_lastBytesPerLine - 2));
                 _dataInBuf[6] = SimFilterOffset1;
                 _dataInBuf[7] = SimFilterOffset2;
-                BinaryPrimitives.WriteUInt16LittleEndian(_dataInBuf.AsSpan(14, 2), (ushort)_lastBytesPerLine);
+                BinaryPrimitives.WriteUInt16LittleEndian(_dataInBuf.AsSpan(14, 2), 0);
                 _dataInPos = 0;
                 _state = BridgeState.DataIn;
                 break;
@@ -344,11 +354,11 @@ public sealed class MockDigitDiaTransport : IUsbBridgeTransport
             {
                 case 0x02: _slideLoaded = false; break;                                                // Eject Left
                 case 0x03: _slideLoaded = true; break;                                                 // Eject/Load Right
-                case 0x04: _currentSlide = Math.Max(1, _currentSlide - Math.Max(1, (int)param)); break; // Prev Slide
-                case 0x05: _currentSlide = Math.Min(_magazineCapacity, _currentSlide + Math.Max(1, (int)param)); break; // Next Slide
+                case 0x04: _currentSlide = Math.Min(_magazineCapacity, _currentSlide + Math.Max(1, (int)param)); break; // Next Slide (verified on DD6000)
+                case 0x05: _currentSlide = Math.Max(0, _currentSlide - Math.Max(1, (int)param)); break;                 // Prev Slide (verified on DD6000)
                 case 0x10: _focusPos = param; break;                                                   // Focus
                 case 0x40: _currentSlide = 1; _slideLoaded = true; break;                              // Reset / Reload Magazine
-                case 0x80: _currentSlide = Math.Clamp((int)param, 1, _magazineCapacity); break;        // Go To Slide #N
+                case 0x80: _currentSlide = Math.Clamp((int)param, 0, _magazineCapacity); break;        // Set Current Position counter (does not physically move magazine)
             }
         }
         else if (op == 0x15 && _dataOutBuf.Length >= 16)
@@ -392,40 +402,29 @@ public sealed class MockDigitDiaTransport : IUsbBridgeTransport
     private static byte[] BuildHwBlock95()
     {
         byte[] buf = new byte[0x80];
-        // Entry 0 at offset 8 (6 bytes): [selector=0x80, lines=4, width_le16=360, bits=16, reserved=0]
-        buf[8] = 0x80;
-        buf[9] = SimCalLines;
-        BinaryPrimitives.WriteUInt16LittleEndian(buf.AsSpan(10, 2), SimCalWidth);
-        buf[12] = 16;
-        // Entry 1 at offset 14 for RGB+IR (0x90)
-        buf[14] = 0x90;
-        buf[15] = SimCalLines;
-        BinaryPrimitives.WriteUInt16LittleEndian(buf.AsSpan(16, 2), SimCalWidth);
-        buf[18] = 16;
+        // Real DigitDia 6000 0x95 layout: header [95 00 1C 00 04 06 04 00] + 4x 6-byte entries [type, sendBits, recvBits, nLines, width_le16]
+        buf[0] = 0x95; buf[2] = 0x1C; buf[4] = 4; buf[5] = 6; buf[6] = 4;
+        byte[] types = [0x00, 0x08, 0x10, 0x20];
+        for (int i = 0; i < 4; i++)
+        {
+            int off = 8 + i * 6;
+            buf[off] = types[i];
+            buf[off + 1] = 16;
+            buf[off + 2] = 16;
+            buf[off + 3] = SimCalLines;
+            BinaryPrimitives.WriteUInt16LittleEndian(buf.AsSpan(off + 4, 2), SimCalWidth);
+        }
         return buf;
     }
 
     private void GenerateSyntheticCalibrationStream()
     {
-        // Dark pass (SimCalLines * 4 channels) + White pass (SimCalLines * 4 channels), 16-bit self-tagged RR/GG/BB/II
+        // Single white shading pass (SimCalLines * 4 channels), 16-bit self-tagged RR/GG/BB/II
         int lineBytes = 2 + SimCalWidth * 2;
         ushort[] tags = [0x5252, 0x4747, 0x4242, 0x4949];
-        using var ms = new MemoryStream(SimCalLines * 2 * 4 * lineBytes);
+        using var ms = new MemoryStream(SimCalLines * 4 * lineBytes);
         byte[] line = new byte[lineBytes];
 
-        // 1. Dark reference lines (small dark current ~400)
-        for (int l = 0; l < SimCalLines; l++)
-        {
-            for (int c = 0; c < 4; c++)
-            {
-                BinaryPrimitives.WriteUInt16LittleEndian(line.AsSpan(0, 2), tags[c]);
-                for (int x = 0; x < SimCalWidth; x++)
-                    BinaryPrimitives.WriteUInt16LittleEndian(line.AsSpan(2 + x * 2, 2), 400);
-                ms.Write(line);
-            }
-        }
-
-        // 2. White reference lines (gentle lens vignetting ~62000 center, ~58000 edges)
         for (int l = 0; l < SimCalLines; l++)
         {
             for (int c = 0; c < 4; c++)
@@ -460,29 +459,25 @@ public sealed class MockDigitDiaTransport : IUsbBridgeTransport
         _lastHeightLines = h;
         _lastBytesPerLine = 2 + w * bps;
 
-        int maxOffset = SimFilterOffset1 + SimFilterOffset2;
-        int totalPhysicalLines = h + maxOffset;
-        int[] chOffsets = [0, SimFilterOffset1, maxOffset, maxOffset];
         ushort[] tags16 = [0x5252, 0x4747, 0x4242, 0x4949]; // RR, GG, BB, II
         ushort[] tags8 = [0x3152, 0x3147, 0x3142, 0x3149];  // R1, G1, B1, I1
 
-        using var ms = new MemoryStream(totalPhysicalLines * channels * _lastBytesPerLine);
+        using var ms = new MemoryStream(h * channels * _lastBytesPerLine);
         byte[] line = new byte[_lastBytesPerLine];
 
         // Vary sunset/landscape hue slightly per slide number so magazine navigation is immediately visible!
         double slideHueShift = (_currentSlide * 0.13) % 1.0;
 
-        for (int physY = 0; physY < totalPhysicalLines; physY++)
+        for (int physY = 0; physY < h; physY++)
         {
             for (int c = 0; c < channels; c++)
             {
-                int logicalY = physY - chOffsets[c];
                 ushort tag = is16Bit ? tags16[c] : tags8[c];
                 BinaryPrimitives.WriteUInt16LittleEndian(line.AsSpan(0, 2), tag);
 
                 for (int x = 0; x < w; x++)
                 {
-                    ushort val16 = SampleSyntheticSlide(x, logicalY, w, h, c, slideHueShift);
+                    ushort val16 = SampleSyntheticSlide(x, physY, w, h, c, slideHueShift);
                     if (is16Bit)
                     {
                         BinaryPrimitives.WriteUInt16LittleEndian(line.AsSpan(2 + x * 2, 2), val16);

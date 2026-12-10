@@ -63,7 +63,9 @@ public sealed record BatchScanRequest(
 
 /// <summary>
 /// Parsed 18-byte (0x12) GET_PARAM (opcode 0x0F) response returned by the scanner after MODE SELECT + SCAN.
-/// Verified in DD6000.dll 0x1000F6E0.
+/// Verified live on Reflecta DigitDia 6000 (FW 1.16) and SANE pieusb:
+///   [0..1] WidthPx, [2..3] HeightLines, [4..5] BytesPerChannelLine (wire indexed line = +2),
+///   [6] FilterOffset1, [7] FilterOffset2, [14..15] AvailableLines.
 /// </summary>
 public sealed record ScannerGeometryParams(
     ushort WidthPx,
@@ -71,11 +73,15 @@ public sealed record ScannerGeometryParams(
     byte FilterOffset1,
     byte FilterOffset2,
     ushort BytesPerLine,
-    byte[] RawBytes)
+    byte[] RawBytes,
+    ushort AvailableLines = 0)
 {
     public const int ExpectedLength = 0x12; // 18 bytes
 
     public int RingBufferDepth => FilterOffset1 + FilterOffset2 + 1;
+
+    /// <summary>Wire bytes per line in line-indexed mode (2-byte ASCII tag + channel pixel payload).</summary>
+    public int WireBytesPerIndexedLine => BytesPerLine + 2;
 
     public static ScannerGeometryParams Parse(ReadOnlySpan<byte> data)
     {
@@ -89,41 +95,44 @@ public sealed record ScannerGeometryParams(
             HeightLines: BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(2, 2)),
             FilterOffset1: data[6],
             FilterOffset2: data[7],
-            BytesPerLine: BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(14, 2)),
-            RawBytes: data[..ExpectedLength].ToArray());
+            BytesPerLine: BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(4, 2)),
+            RawBytes: data[..ExpectedLength].ToArray(),
+            AvailableLines: BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(14, 2)));
     }
 }
 
 /// <summary>
-/// Calibration geometry entry parsed from the 128-byte 0x0A/0x95 hardware block (DD6000.dll 0x1000F62D).
+/// Calibration geometry entry parsed from the 128-byte 0x0A/0x95 hardware block.
+/// Verified live on Reflecta DigitDia 6000 (FW 1.16): 6-byte entries starting at offset 8:
+///   [+0] type (0x00/0x08/0x10/0x20), [+1] sendBits, [+2] receiveBits, [+3] nLines, [+4..+5] pixelsPerLine (u16_le).
 /// </summary>
 public readonly record struct CalibrationDescriptor(ushort WidthPx, ushort LineCount, ushort BitsPerPixel)
 {
-    public static CalibrationDescriptor ParseFromBlock95(ReadOnlySpan<byte> block128, byte modeSelector = 0x80)
+    public static CalibrationDescriptor ParseFromBlock95(ReadOnlySpan<byte> block128, byte modeSelector = 0x00)
     {
-        if (block128.Length < 64)
+        if (block128.Length < 14)
         {
             return new CalibrationDescriptor(0, 0, 16);
         }
 
-        // DD6000.dll 0x1000F630: 8 entries of 6 bytes starting at offset 8
-        for (int i = 0; i < 8; i++)
+        int entrySize = block128[5] is >= 6 and <= 16 ? block128[5] : 6;
+        int entryCount = block128[6] is >= 1 and <= 8 ? block128[6] : 4;
+
+        for (int i = 0; i < entryCount; i++)
         {
-            int off = 8 + i * 6;
+            int off = 8 + i * entrySize;
             if (off + 6 > block128.Length) break;
-            if (block128[off] == modeSelector || (i == 0 && block128[off] != 0 && modeSelector == 0))
+            if (block128[off] == 0xFF) continue;
+
+            ushort bits = block128[off + 2] > 0 ? block128[off + 2] : (ushort)16;
+            ushort lines = block128[off + 3];
+            ushort width = BinaryPrimitives.ReadUInt16LittleEndian(block128.Slice(off + 4, 2));
+            if (lines > 0 && width > 0 && (i == 0 || block128[off] == modeSelector))
             {
-                ushort lines = block128[off + 1];
-                ushort width = BinaryPrimitives.ReadUInt16LittleEndian(block128.Slice(off + 2, 2));
-                ushort bits = block128[off + 4];
-                return new CalibrationDescriptor(width, lines, bits > 0 ? bits : (ushort)16);
+                return new CalibrationDescriptor(width, lines, bits);
             }
         }
 
-        // Fallback to entry 0 if populated
-        ushort fallbackLines = block128[9];
-        ushort fallbackWidth = BinaryPrimitives.ReadUInt16LittleEndian(block128.Slice(10, 2));
-        ushort fallbackBits = block128[12];
-        return new CalibrationDescriptor(fallbackWidth, fallbackLines, fallbackBits > 0 ? fallbackBits : (ushort)16);
+        return new CalibrationDescriptor(0, 0, 16);
     }
 }

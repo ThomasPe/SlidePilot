@@ -54,7 +54,7 @@ public sealed class PieScannerAdapter(PieScannerDevice device) : IScannerDevice
             BitDepth: ScanBitDepth.Bits16,
             ColorMode: s.Infrared ? ScanColorMode.RgbInfrared : ScanColorMode.Rgb,
             Quality: ScanQuality.Normal,
-            AreaInches: ScanRectInches.Full35mmSlide,
+            AreaInches: ScanRectInches.FullSquareMount,
             // Calibrates when no cached table exists and reuses it otherwise.
             Calibration: CalibrationMode.CalibrateOncePerBatch);
         IProgress<ScanProgress>? p = progress is null ? null : new DirectProgress<ScanProgress>(x => progress.Report(x.Fraction));

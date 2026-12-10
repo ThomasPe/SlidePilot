@@ -66,6 +66,83 @@ public sealed class ShadingCorrector
         return new ShadingCorrector(gains, darkLines);
     }
 
+    /// <summary>
+    /// Computes flat-field Q4.12 gain tables normalized to each channel's mean white level
+    /// (gain[x] = mean[c] / white[c][x] * 4096), removing vertical CCD/lamp banding without shifting exposure.
+    /// </summary>
+    public static ShadingCorrector FromWhiteMean(ushort[][] whiteLines)
+    {
+        int chCount = whiteLines.Length;
+        int width = whiteLines[0].Length;
+        var gains = new ushort[chCount][];
+
+        for (int c = 0; c < chCount; c++)
+        {
+            long sum = 0;
+            int valid = 0;
+            for (int x = 0; x < width; x++)
+            {
+                if (whiteLines[c][x] > 0) { sum += whiteLines[c][x]; valid++; }
+            }
+            double mean = valid > 0 ? (double)sum / valid : 65535.0;
+
+            gains[c] = new ushort[width];
+            for (int x = 0; x < width; x++)
+            {
+                int wv = whiteLines[c][x];
+                if (wv <= 0) { gains[c][x] = (ushort)UnityGainQ412; continue; }
+                long gain = (long)Math.Round((mean / wv) * UnityGainQ412);
+                gains[c][x] = (ushort)Math.Clamp(gain, 1, ushort.MaxValue);
+            }
+        }
+
+        return new ShadingCorrector(gains);
+    }
+
+    /// <summary>
+    /// Maps a full-optical-width shading table onto a lower-DPI scan width using the 0x18 CCD mask
+    /// (every byte == 0x00 marks an active optical photodiode).
+    /// </summary>
+    public ShadingCorrector SubsampleByCcdMask(ReadOnlySpan<byte> ccdMask, int targetWidth)
+    {
+        if (targetWidth <= 0) return this;
+        if (targetWidth == Width) return this;
+
+        int[] map = new int[targetWidth];
+        int j = 0;
+        for (int i = 0; i < ccdMask.Length && j < targetWidth; i++)
+        {
+            if (ccdMask[i] == 0) map[j++] = Math.Min(i, Width - 1);
+        }
+        // Fallback linear mapping if mask didn't yield enough active pixels
+        if (j < targetWidth)
+        {
+            for (int x = 0; x < targetWidth; x++)
+            {
+                map[x] = (int)((long)x * (Width - 1) / Math.Max(1, targetWidth - 1));
+            }
+        }
+
+        int chCount = _gainTables.Length;
+        var subGains = new ushort[chCount][];
+        ushort[][]? subDark = _darkOffsets is null ? null : new ushort[chCount][];
+        for (int c = 0; c < chCount; c++)
+        {
+            subGains[c] = new ushort[targetWidth];
+            if (subDark is not null) subDark[c] = new ushort[targetWidth];
+            for (int x = 0; x < targetWidth; x++)
+            {
+                int src = map[x];
+                subGains[c][x] = _gainTables[c][src];
+                if (subDark is not null && _darkOffsets is not null && c < _darkOffsets.Length)
+                {
+                    subDark[c][x] = _darkOffsets[c][src];
+                }
+            }
+        }
+        return new ShadingCorrector(subGains, subDark);
+    }
+
     public void ApplyInPlace(int channel, Span<ushort> line, ushort maxVal)
     {
         if (channel < 0 || channel >= _gainTables.Length) return;

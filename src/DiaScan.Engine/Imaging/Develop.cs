@@ -17,10 +17,11 @@ public sealed class DevelopOptions
     public double Gamma { get; set; } = 2.2;
     public double WhitePercentile { get; set; } = 0.999;
     public double BlackPercentile { get; set; } = 0.001;
-    /// <summary>An empty slot lets the light through unfiltered: very bright and very even.</summary>
-    public double EmptyMinMean { get; set; } = 0.85;
+    /// <summary>An empty slot lets the light through unfiltered: bright and very even (measured on DD6000: Mean ~0.765, Dev ~0.0055).</summary>
+    public double EmptyMinMean { get; set; } = 0.65;
     public double EmptyMaxDeviation { get; set; } = 0.02;
-    public double DarkMaxMean { get; set; } = 0.04;
+    /// <summary>Normal dark indoor slides with square-mount borders measure ~0.025 linear mean; reserve flag for genuinely black slides.</summary>
+    public double DarkMaxMean { get; set; } = 0.015;
     /// <summary>Above this share of "defect" pixels the IR channel is not usable (e.g. Kodachrome) and is ignored.</summary>
     public double DustMaxShare { get; set; } = 0.20;
 }
@@ -70,7 +71,7 @@ public static class DustRemoval
         double threshold = level == DustLevel.Strong ? 0.88 : 0.80;
         int grow = level == DustLevel.Strong ? 2 : 1;
 
-        float[] background = LocalBackground(ir, w, h, out int cw, out int ch);
+        float[] background = LocalBackground(ir, w, h, out float[] cellMedians, out int cw, out int ch);
         bool[] mask = new bool[w * h];
         int count = 0;
         for (int y = 0; y < h; y++)
@@ -78,7 +79,10 @@ public static class DustRemoval
             int cy = Math.Min(y / Cell, ch - 1);
             for (int x = 0; x < w; x++)
             {
-                float bg = background[cy * cw + Math.Min(x / Cell, cw - 1)];
+                int cellIdx = cy * cw + Math.Min(x / Cell, cw - 1);
+                // Ignore opaque slide-mount cells (IR median very dark) so the mount border is never treated as dust.
+                if (cellMedians[cellIdx] < 4000f) continue;
+                float bg = background[cellIdx];
                 if (ir[y * w + x] < bg * threshold)
                 {
                     mask[y * w + x] = true;
@@ -94,11 +98,11 @@ public static class DustRemoval
     }
 
     /// <summary>Median IR level per 16x16 cell, smoothed over the 3x3 neighbourhood.</summary>
-    private static float[] LocalBackground(ushort[] ir, int w, int h, out int cw, out int ch)
+    private static float[] LocalBackground(ushort[] ir, int w, int h, out float[] med, out int cw, out int ch)
     {
         cw = (w + Cell - 1) / Cell;
         ch = (h + Cell - 1) / Cell;
-        float[] med = new float[cw * ch];
+        med = new float[cw * ch];
         ushort[] buf = new ushort[Cell * Cell];
         for (int cy = 0; cy < ch; cy++)
         {

@@ -206,6 +206,51 @@ public sealed class PieScsiCommands
         ExecuteChecked(cdb, ScsiDirection.None, Span<byte>.Empty, start ? "SCAN_START (0x1B)" : "SCAN_STOP (0x1B)", ct: ct);
     }
 
+    /// <summary>
+    /// Starts a scan (0x1B 0x01). Retries warming-up (02/04/01) and returns true if the scanner
+    /// returned 06/82/00 (Calibration disable not granted -> calibration phase MUST be executed).
+    /// </summary>
+    public bool ScanStart(CancellationToken ct = default)
+    {
+        Span<byte> cdb = [0x1B, 0x00, 0x00, 0x00, 0x01, 0x00];
+        _log?.Invoke("SCSI 0x1B SCAN: START");
+        for (int i = 0; i < 30; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var (status, sense) = _bridge.ExecuteScsi(cdb, ScsiDirection.None, Span<byte>.Empty, ct: ct);
+            if (status == 0x00) return false;
+            if (status == 0x02 && sense is { SenseKey: 0x06, Asc: 0x82, Ascq: 0x00 })
+            {
+                _log?.Invoke("SCSI 0x1B SCAN: scanner requested calibration phase (06/82/00)");
+                return true;
+            }
+            if (status == 0x02 && sense is { IsBecomingReady: true })
+            {
+                if (!_bridge.SkipMechanicalDelays) Thread.Sleep(3000);
+                continue;
+            }
+            throw new ScsiException("SCAN_START (0x1B) failed", status, sense);
+        }
+        throw new TimeoutException("Scanner did not finish warming up before SCAN_START.");
+    }
+
+    /// <summary>Opcode 0x18: SCSI_COPY — reads the active-pixel CCD mask (0x00 = active pixel, 0x70 = skipped).</summary>
+    public byte[] ReadCcdMask(int widthPx, CancellationToken ct = default)
+    {
+        Span<byte> cdb =
+        [
+            0x18,
+            0x00,
+            (byte)((widthPx >> 16) & 0xFF),
+            (byte)((widthPx >> 8) & 0xFF),
+            (byte)(widthPx & 0xFF),
+            0x00
+        ];
+        byte[] mask = new byte[widthPx];
+        ExecuteChecked(cdb, ScsiDirection.In, mask, $"READ_CCD_MASK (0x18 len={widthPx})", ct: ct);
+        return mask;
+    }
+
     /// <summary>Opcode 0x0F: GET_PARAM (18 bytes IN) — exact scan width, height, bytes/line, CCD line offsets.</summary>
     public ScannerGeometryParams GetGeometryParams(CancellationToken ct = default)
     {

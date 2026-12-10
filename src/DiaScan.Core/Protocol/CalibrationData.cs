@@ -16,9 +16,16 @@ public sealed class FirmwareCalibrationInfo
     public uint[] IntegrationTime { get; init; } = [1000, 1000, 1000, 1000]; // R, G, B, IR
     public byte[] AdcOffset { get; init; } = [0, 0, 0, 0];                   // R, G, B, IR
     public byte[] Gain { get; init; } = [32, 32, 32, 32];                    // R, G, B, IR
+    public byte Light { get; init; } = 0x05;
     public ushort MinIntegrationTime { get; init; } = 100;
     public byte[] RawBytes { get; init; } = new byte[ReadLengthD7];
 
+    /// <summary>
+    /// Parses the 103-byte 0xD7 response.
+    /// Verified live on Reflecta DigitDia 6000 (FW 1.16):
+    ///   +60..65 (0x3C): IT[R,G,B], +66..68 (0x42): Offset[R,G,B], +72..74 (0x48): Gain[R,G,B],
+    ///   +75 (0x4B): Light, +98..99 (0x62): IT[IR], +100 (0x64): Offset[IR], +102 (0x66): Gain[IR].
+    /// </summary>
     public static FirmwareCalibrationInfo ParseD7(ReadOnlySpan<byte> data)
     {
         if (data.Length < ReadLengthD7)
@@ -26,18 +33,21 @@ public sealed class FirmwareCalibrationInfo
             throw new ArgumentException($"0xD7 buffer must be at least {ReadLengthD7} bytes.", nameof(data));
         }
 
+        ushort itR = BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(60, 2));
+        ushort itG = BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(62, 2));
+        ushort itB = BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(64, 2));
+        ushort itIr = BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(98, 2));
+
+        // Guard against a freshly cleared IR exposure if RGB has valid exposure
+        if (itIr == 0 && itR > 0) itIr = itR;
+
         return new FirmwareCalibrationInfo
         {
-            IntegrationTime =
-            [
-                BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(0x00, 2)),
-                BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(0x02, 2)),
-                BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(0x04, 2)),
-                BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(0x26, 2))
-            ],
-            AdcOffset = [data[0x06], data[0x07], data[0x08], data[0x28]],
-            Gain = [data[0x0C], data[0x0D], data[0x0E], data[0x2A]],
-            MinIntegrationTime = BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(0x3E, 2)),
+            IntegrationTime = [itR, itG, itB, itIr],
+            AdcOffset = [data[66], data[67], data[68], data[100]],
+            Gain = [data[72], data[73], data[74], data[102]],
+            Light = data[75],
+            MinIntegrationTime = itR,
             RawBytes = data[..ReadLengthD7].ToArray()
         };
     }
@@ -55,8 +65,10 @@ public sealed class FirmwareCalibrationInfo
             buf[0x0C + c] = Gain[c];
         }
 
-        // IR IT (+0x12..+0x13) and IR Gain (+0x16)
+        buf[0x0F] = Light;
+        // IR IT (+0x12..+0x13), IR Offset (+0x14), and IR Gain (+0x16)
         BinaryPrimitives.WriteUInt16LittleEndian(buf.AsSpan(0x12, 2), (ushort)(IntegrationTime[3] & 0xFFFF));
+        buf[0x14] = AdcOffset[3];
         buf[0x16] = Gain[3];
 
         if (multiExposure)

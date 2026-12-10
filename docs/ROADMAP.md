@@ -12,15 +12,15 @@ Bedeutung der Spalte Status:
 
 ## Phase 0: Messen am Gerät
 
-Alles offen. Die Prüfliste mit Reihenfolge steht in der [README](../README.md#am-scan-pc-zuerst-prüfen).
+Am echten **Reflecta DigitDia 6000 (FW 1.16, ModelId `0x003A`)** gemessen am 10./11. Dezember 2026:
 
 | Punkt | Status | Anmerkung |
 | --- | --- | --- |
-| Verbinden, Position lesen, vor, zurück, Fach anfahren | offen | Klären, ob „Anfahren“ das Magazin bewegt oder nur den Zähler setzt |
-| Stau provozieren, Antwort des Scanners aufzeichnen | offen | Das Protokoll unter `protokoll\` zeichnet jeden Befehl auf |
-| Magazinende bei kürzerem Magazin | offen | Sonst „Magazinende vom Scanner übernehmen“ abschalten |
-| Meldet der Scanner ein leeres Fach vor dem Scan? | offen | Entscheidet, ob leere Fächer übersprungen werden können |
-| Dauer pro Dia je Einstellung | offen | Entsteht von selbst in `zeiten.json` |
+| Verbinden, Position lesen, vor, zurück, Fach anfahren | **geklärt** | **`0x04` = vor, `0x05` = zurück** (waren vertauscht, korrigiert). **`0x80` setzt nur den Zähler** und bewegt nicht; `GoToSlideAsync` fährt nun schrittweise. `0xD7`/`0x95`/`0x0F`-Offsets, `0x18` CCD-Maske, `0xD1 0x10` (`SLIDE_INIT`) und Shading korrigiert; CCD-Kanäle kommen bereits firmware-ausgerichtet (`offset=0`). |
+| Stau provozieren, Antwort des Scanners aufzeichnen | **geklärt** | Nach ~11 s meldet `0xDD`: `SCSI status=0x02, SenseKey=0x09 ASC=0x30 ASCQ=0x01` (`Raw=7000090000000006000000003001`). `DiaScan` pausiert sauber (`pauseReason=Transport`, Exit-Code 2) und **`diascan resume` läuft nach Lösen des Staus ohne Neustart/Power-Cycle weiter!** |
+| Magazinende bei kürzerem Magazin | teilweise | Auch ganz ohne Magazin im Kanal setzte der DD6000 kein `LastFrame`-Bit (`0x20`) und scannte leere Fenster (`Mean ~0.765, Dev ~0.0055`). Kurzes Magazin bis Anschlag noch zu testen. |
+| Meldet der Scanner ein leeres Fach vor dem Scan? | **geklärt** | **Nein** (`0xDD` ist bit-identisch zu belegten Fächern). Leeres Scanfenster misst **`Mean=0.765, Dev=0.0055`** → `EmptyMinMean` auf `0.65` angepasst. Hinweis: Bei leerem Fach im Magazin unbedingt Verhalten von CyberView X vs. `0x1B` prüfen (bei `0x1B` auf leerem Schacht mit Magazin davor rückte der Scanner nach). |
+| Dauer pro Dia je Einstellung | **geklärt (1000 dpi)** | 1000 dpi RGB+IR: **~66 s** mit Kalibrierung (Dia 1), **~43 s** pro Folgedia (`skipCal=True` akzeptiert). 2500/5000 dpi noch offen. |
 | Referenzsatz mit CyberView X scannen | offen | 20 bis 30 Dias, Maßstab für Staubkorrektur, Farbe und Schärfe |
 | Mehrfachbelichtung am Gerät testen | offen | Nimmt die Firmware des 6000 den Modus an? |
 | Drift der Kalibrierung messen | offen | Legt die Pausendauer für eine neue Kalibrierung fest (heute 30 min) |

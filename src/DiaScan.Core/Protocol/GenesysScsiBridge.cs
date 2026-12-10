@@ -14,7 +14,7 @@ public readonly record struct ScsiSenseData(byte SenseKey, byte Asc, byte Ascq, 
 {
     public bool IsBecomingReady => SenseKey == 0x02 && Asc == 0x04 && Ascq == 0x01;
     public bool IsNotReady => SenseKey == 0x02;
-    public override string ToString() => $"SenseKey=0x{SenseKey:X2} ASC=0x{Asc:X2} ASCQ=0x{Ascq:X2}";
+    public override string ToString() => $"SenseKey=0x{SenseKey:X2} ASC=0x{Asc:X2} ASCQ=0x{Ascq:X2} Raw={Convert.ToHexString(RawSense)}";
 }
 
 public sealed class ScsiException : IOException
@@ -138,8 +138,10 @@ public sealed class GenesysScsiBridge
 
         byte opcode = cdb[0];
         bool isResetMagazine = opcode == 0xD1 && direction == ScsiDirection.Out && dataBuffer.Length >= 1 && dataBuffer[0] == 0x40;
+        var busyTimer = System.Diagnostics.Stopwatch.StartNew();
+        TimeSpan busyTimeout = TimeSpan.FromSeconds(Math.Max(90, maxBusyRetries * 1.5));
 
-        for (int attempt = 0; attempt <= maxBusyRetries; attempt++)
+        for (int attempt = 0; ; attempt++)
         {
             ct.ThrowIfCancellationRequested();
 
@@ -204,12 +206,15 @@ public sealed class GenesysScsiBridge
 
             if (status == ScsiStatusBusy)
             {
-                if (attempt == maxBusyRetries)
+                bool timedOut = SkipMechanicalDelays
+                    ? attempt >= maxBusyRetries
+                    : busyTimer.Elapsed >= busyTimeout;
+                if (timedOut)
                 {
                     return (status, null);
                 }
 
-                int delayMs = SkipMechanicalDelays ? 1 : (fastBusyPoll ? 5 : 1500);
+                int delayMs = SkipMechanicalDelays ? 1 : (fastBusyPoll ? (attempt < 20 ? 10 : 100) : 1500);
                 Thread.Sleep(delayMs);
                 continue;
             }
@@ -222,8 +227,6 @@ public sealed class GenesysScsiBridge
 
             return (status, null);
         }
-
-        return (ScsiStatusBusy, null);
     }
 
     private ScsiSenseData ExecuteRequestSense()

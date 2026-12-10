@@ -50,7 +50,8 @@ public sealed class CcdLineRealigner
         // Trilinear CCD channel offsets: R=0, G=offset1, B=offset1+offset2, IR=offset1+offset2 (aligned when all channels reach maxOffset)
         int maxOffset = filterOffset1 + filterOffset2;
         _channelOffsets = [0, filterOffset1, maxOffset, maxOffset];
-        _ringDepth = Math.Max(1, maxOffset + 1);
+        // Keep extra ring headroom so a channel arriving 1-2 lines early (e.g. RR GG II RR GG BB II) never overwrites an unemitted row.
+        _ringDepth = Math.Max(8, maxOffset + 4);
 
         int channelCount = hasInfrared ? 4 : 3;
         _rings = new ushort[channelCount][][];

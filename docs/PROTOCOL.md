@@ -267,11 +267,11 @@ Payload is `[u8 action, u16_le param, u8 flags]` (always preceded by `TEST UNIT 
 | `FilmPrevStep(steps)` | `cmd 10` (`arg=0`) | `[0x01, steps_le16, 0x00]` | Fine-step slide backward (`steps`) *(Note: **inverted** on DD5000 `0x2F` -> `0x00`!)* |
 | `FilmEjectLeft()` | `cmd 8` (`arg=0`) | `[0x02, 0x00, 0x00, 0x00]` | Eject / push slide out to left (back into magazine) |
 | `FilmEjectRight()` | `cmd 8` (`arg=1`) | `[0x03, 0x00, 0x00, 0x00]` | Load / pull slide to right (into scan gate) |
-| `FilmPrev(count)` | `cmd 9` (`arg=0`) | `[0x04, count_le16, 0x00]` | Move magazine **backward** `count` slides (`Tool_Main_BackwardOneFrame`) |
-| `FilmNext(count)` | `cmd 9` (`arg=1`) | `[0x05, count_le16, 0x00]` | Move magazine **forward** `count` slides (`Tool_Main_ForwardOneFrame`) |
+| `FilmNext(count)` | `cmd 9` | `[0x04, count_le16, 0x00]` | Move magazine **forward** `count` slides (pushes slide into scan gate; **verified on real DD6000 FW 1.16**) |
+| `FilmPrev(count)` | `cmd 9` | `[0x05, count_le16, 0x00]` | Move magazine **backward** `count` slides (**verified on real DD6000 FW 1.16**) |
 | *(Pre-scan Focus)* | internal (`0x1001F9BF`) | `[0x10, focus_le16, 0x00]` | Set lens **focus position** right before `0x1B` SCAN |
 | `Reset()` | `cmd 36` (`0x24`) | `[0x40, 0x00, 0x00, 0x00]` | **Reload Magazine / Reset Transport** (`Tool_Main_ReloadMagazine`) — requires **6s + 4s** sleep! |
-| `SetFilmIndex(idx)` | `cmd 38` (`0x26`) | `[0x80, idx_le16, 0x00]` | **Go To Slide #N / Set Current Position** (`Tool_Main_GoTo` / `Tool_Main_SetCurrentPosition`) |
+| `SetFilmIndex(idx)` | `cmd 38` (`0x26`) | `[0x80, idx_le16, 0x00]` | **Set Current Position counter only** — **verified on real DD6000 FW 1.16**: updates `0xDD[2]` without physically moving the magazine! |
 
 #### Additional Factory / Engineering Commands Observed in `DD6000.dll`
 * `0xF2` (`F2 00 00 00 06 00`, No Data): Pre-position / release before scan (`0x10019320`, followed by `2000 ms` sleep).

@@ -130,11 +130,12 @@ public sealed class PieScannerDevice : IDisposable
         finally { _busLock.Release(); }
     }
 
+    // Verified on real Reflecta DigitDia 6000 (FW 1.16): 0x04 moves magazine forward (in), 0x05 backward (out).
     public Task<ScannerStatus> NextSlideAsync(ushort count = 1, CancellationToken ct = default) =>
-        RunSlideTransportAsync(action: 0x05, param: count, "FilmNext", ct);
+        RunSlideTransportAsync(action: 0x04, param: count, "FilmNext", ct);
 
     public Task<ScannerStatus> PreviousSlideAsync(ushort count = 1, CancellationToken ct = default) =>
-        RunSlideTransportAsync(action: 0x04, param: count, "FilmPrev", ct);
+        RunSlideTransportAsync(action: 0x05, param: count, "FilmPrev", ct);
 
     public Task<ScannerStatus> EjectSlideLeftAsync(CancellationToken ct = default) =>
         RunSlideTransportAsync(action: 0x02, param: 0, "FilmEjectLeft", ct);
@@ -150,7 +151,37 @@ public sealed class PieScannerDevice : IDisposable
         return RunSlideTransportAsync(action, steps, forward ? "FilmNextStep" : "FilmPrevStep", ct);
     }
 
+    /// <summary>
+    /// Physically steps the magazine to <paramref name="slideIndex"/> one slide at a time.
+    /// Verified on real DigitDia 6000: 0xD1 action 0x80 only overwrites the internal counter without moving the magazine.
+    /// </summary>
     public async Task<ScannerStatus> GoToSlideAsync(ushort slideIndex, CancellationToken ct = default)
+    {
+        var cur = await GetStatusAsync(ct);
+        while (cur.CurrentSlideIndex != slideIndex)
+        {
+            ct.ThrowIfCancellationRequested();
+            int before = cur.CurrentSlideIndex;
+            cur = slideIndex > before
+                ? await NextSlideAsync(1, ct)
+                : await PreviousSlideAsync(1, ct);
+
+            if (slideIndex > before && cur.IsLastFrame && cur.CurrentSlideIndex < slideIndex)
+            {
+                break;
+            }
+            if (cur.CurrentSlideIndex == before)
+            {
+                break;
+            }
+        }
+        return cur;
+    }
+
+    /// <summary>
+    /// Sets the scanner's internal slide index counter via 0xD1 action 0x80 without moving the magazine physically.
+    /// </summary>
+    public async Task<ScannerStatus> SetCurrentPositionAsync(ushort slideIndex, CancellationToken ct = default)
     {
         await _busLock.WaitAsync(ct);
         try
@@ -359,13 +390,21 @@ public sealed class PieScannerDevice : IDisposable
 
         progress?.Report(new ScanProgress(5, 100, "Configuring scan parameters..."));
         _scsi.SetChannelExposure(100, 100, 100, ct);
-        _scsi.SetChannelHighlightShadow(100, 100, 100, ct);
+        // Highlight is fixed to 0x64 (100%) in PieScsiCommands; shadow must be < highlight (0 = default, 100 fails with 05/26/89).
+        _scsi.SetChannelHighlightShadow(0, 0, 0, ct);
         byte[] block95 = _scsi.ReadHardwareParamBlock95(ct);
-        byte modeSelector = req.ColorMode == ScanColorMode.RgbInfrared ? (byte)0x90 : (byte)0x80;
-        var calDesc = CalibrationDescriptor.ParseFromBlock95(block95, modeSelector);
+        var calDesc = CalibrationDescriptor.ParseFromBlock95(block95);
+        _log?.Invoke($"Block95 calDesc: width={calDesc.WidthPx}, lines={calDesc.LineCount}, bits={calDesc.BitsPerPixel}, hwRev={Inquiry.HardwareRevision}, cap64=0x{Inquiry.CapabilityFlags:X2}");
 
         _scsi.SetScanFrame(x0, y0, x1, y1, ct);
         _scsi.SetScanOption(req.MultiSamplePasses, ct);
+        _scsi.WaitUnitReady(ct: ct);
+
+        progress?.Report(new ScanProgress(8, 100, "Applying initial exposure/gain (0xD7 -> 0xDC)..."));
+        var initCal = _scsi.ReadCalibrationInfoD7(ct);
+        _log?.Invoke($"D7 CalInfo (init): IT=[{string.Join(",", initCal.IntegrationTime)}] Gain=[{string.Join(",", initCal.Gain)}] ADC=[{string.Join(",", initCal.AdcOffset)}] Light=0x{initCal.Light:X2}");
+        _scsi.WriteGainOffsetDc(initCal.BuildDcPayload(req.MultiExposure), ct);
+        _scsi.WaitUnitReady(ct: ct);
 
         // Decide whether firmware should emit calibration lines after 0x1B (MODE SELECT[9] bit 3 == 0)
         bool runHardwareCalLines = req.Calibration switch
@@ -388,69 +427,86 @@ public sealed class PieScannerDevice : IDisposable
             multiSamplePasses: req.MultiSamplePasses,
             ct: ct);
 
-        _scsi.WaitUnitReady(ct: ct);
-
-        if (req.FocusPosition > 0)
+        if (Profile.HasSlideMagazine || req.FocusPosition > 0)
         {
-            _scsi.SendControlActionD1(0x10, req.FocusPosition, 0, ct);
+            // Verified on real DigitDia 6000 & SANE pieusb: SLIDE_INIT (0xD1 action=0x10) before 0x1B.
+            ushort initParam = req.FocusPosition > 0 ? req.FocusPosition : (ushort)1;
+            _scsi.SendControlActionD1(0x10, initParam, 0, ct);
             _scsi.WaitUnitReady(ct: ct);
         }
 
-        progress?.Report(new ScanProgress(10, 100, "Applying firmware exposure/gain (0xD7 -> 0xDC)..."));
-        var calInfo = _scsi.ReadCalibrationInfoD7(ct);
-        _scsi.WriteGainOffsetDc(calInfo.BuildDcPayload(req.MultiExposure), ct);
-
-        progress?.Report(new ScanProgress(15, 100, runHardwareCalLines ? "Starting scan + dark/white calibration..." : "Starting scan..."));
+        progress?.Report(new ScanProgress(15, 100, runHardwareCalLines ? "Starting scan + shading calibration..." : "Starting scan..."));
         bool scanStarted = false;
         try
         {
-            _scsi.Scan(start: true, ct);
+            bool mustCalibrate = _scsi.ScanStart(ct);
             scanStarted = true;
+            _scsi.WaitUnitReady(ct: ct);
 
-            if (runHardwareCalLines && calDesc.WidthPx > 0 && calDesc.LineCount > 0)
+            if ((runHardwareCalLines || mustCalibrate) && calDesc.WidthPx > 0 && calDesc.LineCount > 0)
             {
-                RunHostShadingCalibration(calDesc, capByte12, progress, ct);
+                var phase1Cal = _scsi.ReadCalibrationInfoD7(ct);
+                _log?.Invoke($"D7 CalInfo (phase1): IT=[{string.Join(",", phase1Cal.IntegrationTime)}] Gain=[{string.Join(",", phase1Cal.Gain)}] ADC=[{string.Join(",", phase1Cal.AdcOffset)}] Light=0x{phase1Cal.Light:X2}");
+                _scsi.WriteGainOffsetDc(phase1Cal.BuildDcPayload(req.MultiExposure), ct);
+                RunHostShadingCalibration(calDesc, progress, ct);
+                _scsi.WaitUnitReady(ct: ct);
             }
 
+            byte[]? ccdMask = calDesc.WidthPx > 0 ? _scsi.ReadCcdMask(calDesc.WidthPx, ct) : null;
+
             var geom = _scsi.GetGeometryParams(ct);
-            _log?.Invoke($"GET_PARAM: {geom.WidthPx}x{geom.HeightLines} px, {geom.BytesPerLine} B/line, offsets=({geom.FilterOffset1},{geom.FilterOffset2})");
+            int wireBpl = geom.WireBytesPerIndexedLine;
+            _log?.Invoke($"GET_PARAM: {geom.WidthPx}x{geom.HeightLines} px, payloadBpl={geom.BytesPerLine}, wireBpl={wireBpl}, offsets=({geom.FilterOffset1},{geom.FilterOffset2}), raw={Convert.ToHexString(geom.RawBytes)}");
+            _scsi.WaitUnitReady(ct: ct);
 
             bool hasIr = req.ColorMode == ScanColorMode.RgbInfrared;
             int channels = hasIr ? 4 : 3;
             int bits = req.BitDepth == ScanBitDepth.Bits16 ? 16 : 8;
 
             ShadingCorrector? activeShading = null;
-            if (req.EnableShadingCorrection)
+            if (req.EnableShadingCorrection && _cachedShading is not null)
             {
-                activeShading = _cachedShading is not null && _cachedShading.Width == geom.WidthPx
-                    ? _cachedShading
-                    : ShadingCorrector.CreateUnity(geom.WidthPx, channels);
+                activeShading = ccdMask is not null && _cachedShading.Width != geom.WidthPx
+                    ? _cachedShading.SubsampleByCcdMask(ccdMask, geom.WidthPx)
+                    : (_cachedShading.Width == geom.WidthPx ? _cachedShading : null);
             }
 
-            var realigner = new CcdLineRealigner(geom.WidthPx, bits, hasIr, geom.FilterOffset1, geom.FilterOffset2, activeShading);
+            // Verified live on DigitDia 6000 FW 1.16: indexed lines arrive already vertically aligned by firmware (offset=0).
+            var realigner = new CcdLineRealigner(geom.WidthPx, bits, hasIr, filterOffset1: 0, filterOffset2: 0, activeShading);
             var image = new ScannedSlideImage(geom.WidthPx, geom.HeightLines, bits, req.Dpi, status.CurrentSlideIndex, hasIr);
 
-            int totalPhysicalRows = geom.HeightLines + geom.FilterOffset1 + geom.FilterOffset2;
-            int totalChannelLines = totalPhysicalRows * channels;
+            int totalChannelLines = geom.HeightLines * channels;
+            int maxLinesPerRead = Math.Clamp(Math.Max(channels, (GenesysScsiBridge.MaxBulkChunkBytes / Math.Max(1, wireBpl) / channels) * channels), channels, 240);
 
-            int maxLinesPerRead = Math.Clamp(Math.Max(channels, (65520 * 2) / Math.Max(1, (int)geom.BytesPerLine)), channels, 240);
-            maxLinesPerRead = (maxLinesPerRead / channels) * channels;
-
-            byte[] readBuf = new byte[maxLinesPerRead * geom.BytesPerLine];
+            byte[] readBuf = new byte[maxLinesPerRead * wireBpl];
             int remainingChannelLines = totalChannelLines;
+            bool loggedTags = false;
 
             while (remainingChannelLines > 0 && realigner.EmittedRows < geom.HeightLines)
             {
                 ct.ThrowIfCancellationRequested();
                 int batchLines = Math.Min(maxLinesPerRead, remainingChannelLines);
-                Span<byte> batchSpan = readBuf.AsSpan(0, batchLines * geom.BytesPerLine);
+                Span<byte> batchSpan = readBuf.AsSpan(0, batchLines * wireBpl);
 
                 _scsi.ReadChannelLines(batchLines, batchSpan, ct);
                 remainingChannelLines -= batchLines;
 
+                if (!loggedTags)
+                {
+                    loggedTags = true;
+                    int sampleCount = Math.Min(16, batchLines);
+                    var tags = new string[sampleCount];
+                    for (int t = 0; t < sampleCount; t++)
+                    {
+                        var raw = batchSpan.Slice(t * wireBpl, Math.Min(2, wireBpl));
+                        tags[t] = $"{(char)raw[0]}{(char)raw[1]}";
+                    }
+                    _log?.Invoke($"First {sampleCount} line tags: {string.Join(" ", tags)}");
+                }
+
                 for (int i = 0; i < batchLines; i++)
                 {
-                    ReadOnlySpan<byte> rawLine = batchSpan.Slice(i * geom.BytesPerLine, geom.BytesPerLine);
+                    ReadOnlySpan<byte> rawLine = batchSpan.Slice(i * wireBpl, wireBpl);
                     realigner.PushRawTaggedLine(rawLine, (y, r, g, b, ir) =>
                     {
                         if (y < geom.HeightLines)
@@ -479,34 +535,23 @@ public sealed class PieScannerDevice : IDisposable
         }
     }
 
-    private void RunHostShadingCalibration(CalibrationDescriptor desc, byte capByte12, IProgress<ScanProgress>? progress, CancellationToken ct)
+    private void RunHostShadingCalibration(CalibrationDescriptor desc, IProgress<ScanProgress>? progress, CancellationToken ct)
     {
-        // Mirrors DD6000.dll 0x10023226..0x10023311:
-        // DigitDia 6000 (0x3A) reads dark lines first when capByte12 in {2, 6, 0x12} or Inquiry[0x35] != 8,
-        // then always reads white shading lines, averages per pixel, and computes Q4.12 shading gains.
-        bool needsDarkPass = Inquiry.PieModelId == 0x003A &&
-                             (capByte12 is 0x02 or 0x06 or 0x12 || Inquiry.HardwareRevision != 8);
-
-        ushort[][]? darkAvg = null;
-        if (needsDarkPass)
-        {
-            progress?.Report(new ScanProgress(18, 100, $"Reading {desc.LineCount} dark calibration lines..."));
-            darkAvg = ReadAveragedCalibrationPass(desc.WidthPx, desc.LineCount, ct);
-        }
-
-        progress?.Report(new ScanProgress(22, 100, $"Reading {desc.LineCount} white shading lines..."));
-        ushort[][] whiteAvg = ReadAveragedCalibrationPass(desc.WidthPx, desc.LineCount, ct);
-
-        _cachedShading = ShadingCorrector.FromCalibrationLines(whiteAvg, darkAvg);
-        _log?.Invoke($"Calibration complete: computed Q4.12 shading table ({desc.WidthPx} px, darkPass={needsDarkPass})");
-    }
-
-    private ushort[][] ReadAveragedCalibrationPass(int widthPx, int lineCount, CancellationToken ct)
-    {
-        int bytesPerLine = 2 + widthPx * 2; // 16-bit self-tagged RR/GG/BB/II
-        int totalChLines = lineCount * 4;
+        // Verified live on DigitDia 6000 FW 1.16 & SANE pieusb:
+        // Read first 4 shading lines -> WaitUnitReady -> read remaining (nLines*4 - 4) lines, then compute mean-normalized Q4.12 gains.
+        progress?.Report(new ScanProgress(20, 100, $"Reading {desc.LineCount} shading calibration lines..."));
+        int widthPx = desc.WidthPx;
+        int bytesPerLine = 2 + widthPx * 2;
+        int totalChLines = desc.LineCount * 4;
         byte[] buf = new byte[totalChLines * bytesPerLine];
-        _scsi.ReadChannelLines(totalChLines, buf, ct);
+
+        int firstBatch = Math.Min(4, totalChLines);
+        _scsi.ReadChannelLines(firstBatch, buf.AsSpan(0, firstBatch * bytesPerLine), ct);
+        if (totalChLines > firstBatch)
+        {
+            _scsi.WaitUnitReady(ct: ct);
+            _scsi.ReadChannelLines(totalChLines - firstBatch, buf.AsSpan(firstBatch * bytesPerLine), ct);
+        }
 
         long[][] sums = [new long[widthPx], new long[widthPx], new long[widthPx], new long[widthPx]];
         int[] counts = new int[4];
@@ -524,17 +569,19 @@ public sealed class PieScannerDevice : IDisposable
             }
         }
 
-        ushort[][] avg = new ushort[4][];
+        ushort[][] whiteAvg = new ushort[4][];
         for (int c = 0; c < 4; c++)
         {
-            avg[c] = new ushort[widthPx];
+            whiteAvg[c] = new ushort[widthPx];
             int n = Math.Max(1, counts[c]);
             for (int x = 0; x < widthPx; x++)
             {
-                avg[c][x] = (ushort)(sums[c][x] / n);
+                whiteAvg[c][x] = (ushort)(sums[c][x] / n);
             }
         }
-        return avg;
+
+        _cachedShading = ShadingCorrector.FromWhiteMean(whiteAvg);
+        _log?.Invoke($"Calibration complete: computed Q4.12 shading table ({widthPx} px, {desc.LineCount} lines/ch)");
     }
 
     private async Task<ScannerStatus> RunSlideTransportAsync(byte action, ushort param, string label, CancellationToken ct)
