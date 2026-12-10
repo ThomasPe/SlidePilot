@@ -188,4 +188,29 @@ public class ImagingTests
         Assert.Equal(100, small.Width);
         Assert.Equal(50, small.Height);
     }
+
+    [Fact]
+    public void InfraredAutoCrop_FindsDarkPortraitSlideInsideSquareMount()
+    {
+        // Simulate a 300x300 square-mount scan containing a dark portrait slide at x=[60..239], y=[10..289].
+        const int w = 300, h = 300;
+        var img = new ScannedSlideImage(w, h, 16, 1000, 1, hasInfrared: true);
+        Array.Fill(img.RgbSamples, (ushort)500);       // dark night photo + dark mount
+        Array.Fill(img.InfraredSamples!, (ushort)400); // opaque plastic mount
+        for (int y = 10; y < 290; y++)
+        {
+            for (int x = 60; x < 240; x++)
+            {
+                img.InfraredSamples![y * w + x] = 42000; // clear film in IR
+                int o = (y * w + x) * 3;
+                img.RgbSamples[o] = 1200;
+                img.RgbSamples[o + 1] = 1500;
+                img.RgbSamples[o + 2] = 1800;
+            }
+        }
+
+        var dev = Developer.Develop(img, new ScanSettings { AutoCrop = true, Dust = DustLevel.Off }, 0, new DevelopOptions());
+        Assert.InRange(dev.Image.Width, 170, 180);
+        Assert.InRange(dev.Image.Height, 270, 280);
+    }
 }

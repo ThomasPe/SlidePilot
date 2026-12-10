@@ -48,8 +48,8 @@ public sealed class ScanSettings
     /// <summary>Per-channel white and black point (removes a colour cast).</summary>
     public bool AutoBalance { get; set; }
 
-    /// <summary>Crops dark mount borders. Thresholds still need tuning on real scans.</summary>
-    public bool AutoCrop { get; set; }
+    /// <summary>Crops opaque slide-mount borders using the IR channel (with RGB fallback).</summary>
+    public bool AutoCrop { get; set; } = true;
 
     public int JpegQuality { get; set; } = 92;
 

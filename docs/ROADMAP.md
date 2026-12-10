@@ -44,7 +44,7 @@ Am echten **Reflecta DigitDia 6000 (FW 1.16, ModelId `0x003A`)** gemessen am 10.
 | Auto Exposure, Auto Contrast, Auto Balance | gebaut | Nicht mit CyberView X verglichen |
 | Auto Color | offen | Herstellereigenes Verfahren, Wirkung nachbilden |
 | Digital Noise Reduction | offen | |
-| Zuschnitt auf das Bildfenster | teilweise | Einfacher Schnitt dunkler Ränder, Schwellwert ungeprüft, voreingestellt aus |
+| Zuschnitt auf das Bildfenster | **gebaut & geprüft** | IR-basierter Zuschnitt (findet Hoch- und Querformat auch bei dunklen Nacht-/Bühnendias pixelgenau) mit 33-%-RGB-Fallback; voreingestellt an |
 | JPEG, Rohdaten als TIFF plus Infrarot, neu entwickeln aus Rohdaten | gebaut | Gamma 2,2 ist ein Startwert |
 | Kontrollansicht | teilweise | Raster, Drehen, Nachscannen, Leer markieren gebaut. Vorher/Nachher der Staubkorrektur und Vergleich mit dem Referenzsatz fehlen |
 | Geräte-Panel (vor, zurück, anfahren, neu laden, kalibrieren) | gebaut | |

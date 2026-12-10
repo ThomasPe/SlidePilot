@@ -268,7 +268,10 @@ public static class Developer
         }
 
         int max = img.BitsPerChannel == 16 ? 65535 : 255;
-        var (black, white) = TonePoints(img, s, o, max);
+        CropRect? irCrop = img.InfraredSamples is not null
+            ? ImageOps.FindSlideWindowFromInfrared(img.InfraredSamples, w, h, img.BitsPerChannel)
+            : null;
+        var (black, white) = TonePoints(img, s, o, max, irCrop);
 
         byte[][] lut = new byte[3][];
         double invGamma = 1.0 / Math.Max(0.1, o.Gamma);
@@ -293,23 +296,30 @@ public static class Developer
         }
 
         var result = new Rgb8Image(w, h, px);
-        if (s.AutoCrop) result = ImageOps.CropDarkBorders(result);
+        if (s.AutoCrop)
+        {
+            result = irCrop is { } r
+                ? ImageOps.Crop(result, r.X, r.Y, r.Width, r.Height)
+                : ImageOps.CropDarkBorders(result);
+        }
         result = ImageOps.Rotate(result, rotation);
         return new DevelopResult(result, dust);
     }
 
-    private static (double[] Black, double[] White) TonePoints(ScannedSlideImage img, ScanSettings s, DevelopOptions o, int max)
+    private static (double[] Black, double[] White) TonePoints(ScannedSlideImage img, ScanSettings s, DevelopOptions o, int max, CropRect? window)
     {
         double[] black = [0, 0, 0];
         double[] white = [max, max, max];
         if (!s.AutoExposure && !s.AutoContrast && !s.AutoBalance) return (black, white);
 
-        // Histogram of the middle 90 %, so mount edges do not set the black point.
+        // Histogram of the inner film area, so black slide-mount borders do not pin the black point.
         int shift = img.BitsPerChannel == 16 ? 4 : 0;
         int bins = (max >> shift) + 1;
         long[][] hist = [new long[bins], new long[bins], new long[bins]];
-        int step = Math.Max(1, Math.Min(img.Width, img.Height) / 400);
-        int x0 = img.Width / 20, x1 = img.Width - x0, y0 = img.Height / 20, y1 = img.Height - y0;
+        int wx = window?.X ?? 0, wy = window?.Y ?? 0, ww = window?.Width ?? img.Width, wh = window?.Height ?? img.Height;
+        int step = Math.Max(1, Math.Min(ww, wh) / 400);
+        int mx = ww / 20, my = wh / 20;
+        int x0 = wx + mx, x1 = wx + ww - mx, y0 = wy + my, y1 = wy + wh - my;
         long n = 0;
         for (int y = y0; y < y1; y += step)
         {
@@ -368,6 +378,8 @@ public static class Developer
     }
 }
 
+public readonly record struct CropRect(int X, int Y, int Width, int Height);
+
 public static class ImageOps
 {
     /// <summary>Clockwise rotation by 0, 90, 180 or 270 degrees.</summary>
@@ -409,18 +421,116 @@ public static class ImageOps
         return new Rgb8Image(w, h, dst);
     }
 
-    /// <summary>Removes near-black edges (the slide mount). Never cuts more than 10 % per side.</summary>
+    /// <summary>
+    /// Detects the transparent 35mm film window inside a square slide mount using the infrared channel:
+    /// film passes IR cleanly (~40k), while the opaque plastic mount blocks it (~400), even on pitch-dark night slides.
+    /// Returns null if IR is unusable or no clear window is found.
+    /// </summary>
+    public static CropRect? FindSlideWindowFromInfrared(ushort[] ir, int w, int h, int bitsPerChannel = 16)
+    {
+        if (w < 32 || h < 32 || ir.Length < w * h) return null;
+
+        int maxVal = bitsPerChannel == 16 ? 65535 : 255;
+        int step = Math.Max(1, Math.Min(w, h) / 200);
+        int bins = 256;
+        int shift = bitsPerChannel == 16 ? 8 : 0;
+        long[] hist = new long[bins];
+        long total = 0;
+        for (int y = 0; y < h; y += step)
+        {
+            int row = y * w;
+            for (int x = 0; x < w; x += step)
+            {
+                hist[Math.Min(bins - 1, ir[row + x] >> shift)]++;
+                total++;
+            }
+        }
+        if (total == 0) return null;
+
+        // 95th percentile IR brightness represents clear film transmission.
+        long target95 = (long)(total * 0.95), acc = 0;
+        int peakBin = 0;
+        for (int i = 0; i < bins; i++)
+        {
+            acc += hist[i];
+            if (acc >= target95) { peakBin = i; break; }
+        }
+        double irPeak = peakBin << shift;
+        if (irPeak < maxVal * 0.12) return null;
+
+        ushort th = (ushort)Math.Clamp(irPeak * 0.25, 1, maxVal);
+
+        // 1. Find vertical film span: rows where >= 35% of pixels pass IR (handles both 24mm portrait & 36mm landscape inside 37mm mount).
+        int top = 0, bottom = h - 1;
+        while (top < h && RowBrightFraction(ir, w, top, 0, w - 1, th) < 0.35) top++;
+        while (bottom > top && RowBrightFraction(ir, w, bottom, 0, w - 1, th) < 0.35) bottom--;
+        if (bottom - top + 1 < h * 0.30) return null;
+
+        // 2. Find horizontal film span inside [top..bottom].
+        int left = 0, right = w - 1;
+        while (left < w && ColBrightFraction(ir, w, left, top, bottom, th) < 0.35) left++;
+        while (right > left && ColBrightFraction(ir, w, right, top, bottom, th) < 0.35) right--;
+        if (right - left + 1 < w * 0.30) return null;
+
+        // 3. Trim slight mount-tilt / bevel slivers where edge strip is < 90% bright (capped at 3% per side).
+        int maxTrimY = Math.Max(2, (bottom - top + 1) * 3 / 100);
+        int maxTrimX = Math.Max(2, (right - left + 1) * 3 / 100);
+        int trim = 0;
+        while (trim < maxTrimY && top < bottom && RowBrightFraction(ir, w, top, left, right, th) < 0.90) { top++; trim++; }
+        trim = 0;
+        while (trim < maxTrimY && bottom > top && RowBrightFraction(ir, w, bottom, left, right, th) < 0.90) { bottom--; trim++; }
+        trim = 0;
+        while (trim < maxTrimX && left < right && ColBrightFraction(ir, w, left, top, bottom, th) < 0.90) { left++; trim++; }
+        trim = 0;
+        while (trim < maxTrimX && right > left && ColBrightFraction(ir, w, right, top, bottom, th) < 0.90) { right--; trim++; }
+
+        // 4. Tiny 2-pixel safety inset to strip the 1-2px dark diffraction halo right at the plastic edge.
+        int cw = right - left + 1, ch = bottom - top + 1;
+        if (cw > 100 && ch > 100)
+        {
+            int inset = Math.Max(2, Math.Min(cw, ch) / 300);
+            if (left > 0) left += inset;
+            if (right < w - 1) right -= inset;
+            if (top > 0) top += inset;
+            if (bottom < h - 1) bottom -= inset;
+        }
+
+        cw = right - left + 1;
+        ch = bottom - top + 1;
+        if (cw < w * 0.30 || ch < h * 0.30) return null;
+        return new CropRect(left, top, cw, ch);
+    }
+
+    private static double RowBrightFraction(ushort[] ir, int w, int y, int x0, int x1, ushort th)
+    {
+        int row = y * w, bright = 0, len = x1 - x0 + 1;
+        for (int x = x0; x <= x1; x++)
+            if (ir[row + x] > th) bright++;
+        return (double)bright / Math.Max(1, len);
+    }
+
+    private static double ColBrightFraction(ushort[] ir, int w, int x, int y0, int y1, ushort th)
+    {
+        int bright = 0, len = y1 - y0 + 1;
+        for (int y = y0; y <= y1; y++)
+            if (ir[y * w + x] > th) bright++;
+        return (double)bright / Math.Max(1, len);
+    }
+
+    /// <summary>RGB fallback when no infrared channel is available. Removes near-black edges up to 33% per side.</summary>
     public static Rgb8Image CropDarkBorders(Rgb8Image img, int threshold = 14)
     {
         int w = img.Width, h = img.Height;
-        int maxX = w / 10, maxY = h / 10;
+        int maxX = w / 3, maxY = h / 3;
         int left = 0, right = 0, top = 0, bottom = 0;
         while (left < maxX && ColumnMean(img, left) < threshold) left++;
         while (right < maxX && ColumnMean(img, w - 1 - right) < threshold) right++;
         while (top < maxY && RowMean(img, top) < threshold) top++;
         while (bottom < maxY && RowMean(img, h - 1 - bottom) < threshold) bottom++;
         if (left + right + top + bottom == 0) return img;
-        return Crop(img, left, top, w - left - right, h - top - bottom);
+        int cw = w - left - right, ch = h - top - bottom;
+        if (cw < w / 3 || ch < h / 3) return img;
+        return Crop(img, left, top, cw, ch);
     }
 
     private static double RowMean(Rgb8Image img, int y)
