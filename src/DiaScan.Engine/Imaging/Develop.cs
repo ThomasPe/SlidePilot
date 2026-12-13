@@ -10,13 +10,30 @@ public sealed class Rgb8Image(int width, int height, byte[] pixels)
     public byte[] Pixels { get; } = pixels;
 }
 
-/// <summary>Tuning values of the development chain. All of them are guesses until checked against real scans.</summary>
+/// <summary>Tuning values of the development chain, calibrated against the Reflecta DigitDia 6000 + SilverFast IT8.7/1 (E140430).</summary>
 public sealed class DevelopOptions
 {
-    /// <summary>The CCD delivers linear values, JPEG viewers expect gamma-encoded ones.</summary>
+    /// <summary>When true, uses the IEC 61966-2-1 sRGB transfer curve (linear shadow toe + 2.4 power) instead of a pure power gamma.</summary>
+    public bool UseSrgbCurve { get; set; } = true;
+    /// <summary>Fallback power gamma when <see cref="UseSrgbCurve"/> is false.</summary>
     public double Gamma { get; set; } = 2.2;
-    public double WhitePercentile { get; set; } = 0.999;
-    public double BlackPercentile { get; set; } = 0.001;
+    public double WhitePercentile { get; set; } = 0.995;
+    public double BlackPercentile { get; set; } = 0.002;
+    /// <summary>
+    /// Neutral-gray sensor calibration measured on the DigitDia 6000 with IT8.7/1 (E140430, 24-step grayscale):
+    /// compensates slight per-channel gain differences and far-red/IR shadow floor leakage on reversal film.
+    /// Offsets are specified in 16-bit units (0..65535) and scaled automatically for 8-bit scans.
+    /// </summary>
+    public bool ApplySensorCalibration { get; set; } = true;
+    public double[] SensorGain { get; set; } = [0.9558, 1.0, 1.0161];
+    public double[] SensorOffset { get; set; } = [-220.0, 0.0, -90.0];
+    /// <summary>
+    /// Maximum dark floor (16-bit units) that AutoExposure will subtract to remove film Dmax / sensor offset
+    /// without artificially crushing hazy/high-key slides. AutoContrast stretches the full image black point.
+    /// </summary>
+    public double AutoExposureMaxBlackFloor { get; set; } = 650.0;
+    /// <summary>Fraction of the measured dark floor subtracted so deep shadows retain a gentle toe (~RGB 10-18) instead of hard clipping.</summary>
+    public double ShadowFloorFactor { get; set; } = 0.92;
     /// <summary>An empty slot lets the light through unfiltered: bright and very even (measured on DD6000: shaded Mean ~0.765 / Dev ~0.0055, unshaded Mean ~0.792 / Dev ~0.036).</summary>
     public double EmptyMinMean { get; set; } = 0.65;
     public double EmptyMaxDeviation { get; set; } = 0.06;
@@ -268,10 +285,16 @@ public static class Developer
         }
 
         int max = img.BitsPerChannel == 16 ? 65535 : 255;
+        double offsetScale = max / 65535.0;
+        double[] gain = o.ApplySensorCalibration && o.SensorGain.Length >= 3 ? o.SensorGain : [1.0, 1.0, 1.0];
+        double[] offset = o.ApplySensorCalibration && o.SensorOffset.Length >= 3
+            ? [o.SensorOffset[0] * offsetScale, o.SensorOffset[1] * offsetScale, o.SensorOffset[2] * offsetScale]
+            : [0.0, 0.0, 0.0];
+
         CropRect? irCrop = img.InfraredSamples is not null
             ? ImageOps.FindSlideWindowFromInfrared(img.InfraredSamples, w, h, img.BitsPerChannel)
             : null;
-        var (black, white) = TonePoints(img, s, o, max, irCrop);
+        var (black, white) = TonePoints(img, s, o, max, irCrop, gain, offset);
 
         byte[][] lut = new byte[3][];
         double invGamma = 1.0 / Math.Max(0.1, o.Gamma);
@@ -281,8 +304,12 @@ public static class Developer
             double range = Math.Max(1, white[c] - black[c]);
             for (int v = 0; v <= max; v++)
             {
-                double t = Math.Clamp((v - black[c]) / range, 0.0, 1.0);
-                lut[c][v] = (byte)Math.Round(Math.Pow(t, invGamma) * 255.0);
+                double cal = Math.Clamp(v * gain[c] + offset[c], 0.0, max);
+                double t = Math.Clamp((cal - black[c]) / range, 0.0, 1.0);
+                double encoded = o.UseSrgbCurve
+                    ? (t <= 0.0031308 ? 12.92 * t : 1.055 * Math.Pow(t, 1.0 / 2.4) - 0.055)
+                    : Math.Pow(t, invGamma);
+                lut[c][v] = (byte)Math.Round(Math.Clamp(encoded, 0.0, 1.0) * 255.0);
             }
         }
 
@@ -306,13 +333,20 @@ public static class Developer
         return new DevelopResult(result, dust);
     }
 
-    private static (double[] Black, double[] White) TonePoints(ScannedSlideImage img, ScanSettings s, DevelopOptions o, int max, CropRect? window)
+    private static (double[] Black, double[] White) TonePoints(
+        ScannedSlideImage img,
+        ScanSettings s,
+        DevelopOptions o,
+        int max,
+        CropRect? window,
+        double[] gain,
+        double[] offset)
     {
         double[] black = [0, 0, 0];
         double[] white = [max, max, max];
         if (!s.AutoExposure && !s.AutoContrast && !s.AutoBalance) return (black, white);
 
-        // Histogram of the inner film area, so black slide-mount borders do not pin the black point.
+        // Histogram of the inner film area (after sensor neutral calibration), so black slide-mount borders do not pin the black point.
         int shift = img.BitsPerChannel == 16 ? 4 : 0;
         int bins = (max >> shift) + 1;
         long[][] hist = [new long[bins], new long[bins], new long[bins]];
@@ -326,9 +360,11 @@ public static class Developer
             for (int x = x0; x < x1; x += step)
             {
                 int i = (y * img.Width + x) * 3;
-                hist[0][Math.Min(bins - 1, img.RgbSamples[i] >> shift)]++;
-                hist[1][Math.Min(bins - 1, img.RgbSamples[i + 1] >> shift)]++;
-                hist[2][Math.Min(bins - 1, img.RgbSamples[i + 2] >> shift)]++;
+                for (int c = 0; c < 3; c++)
+                {
+                    int cal = (int)Math.Clamp(img.RgbSamples[i + c] * gain[c] + offset[c], 0.0, max);
+                    hist[c][Math.Min(bins - 1, cal >> shift)]++;
+                }
                 n++;
             }
         }
@@ -343,17 +379,23 @@ public static class Developer
 
         if (s.AutoBalance)
         {
+            double maxKeep = o.AutoExposureMaxBlackFloor * (max / 65535.0) * (1.0 - o.ShadowFloorFactor);
             for (int c = 0; c < 3; c++)
             {
                 if (hi[c] - lo[c] < max * 0.02) continue;
-                black[c] = lo[c];
+                black[c] = Math.Max(0, lo[c] - Math.Min(lo[c] * (1.0 - o.ShadowFloorFactor), maxKeep));
                 white[c] = hi[c];
             }
             return (black, white);
         }
 
         double jointWhite = Math.Max(hi[0], Math.Max(hi[1], hi[2]));
-        double jointBlack = s.AutoContrast ? Math.Min(lo[0], Math.Min(lo[1], lo[2])) : 0;
+        double jointLo = Math.Min(lo[0], Math.Min(lo[1], lo[2]));
+        double maxFloor = o.AutoExposureMaxBlackFloor * (max / 65535.0);
+        double floorKeep = Math.Min(jointLo, maxFloor) * (1.0 - o.ShadowFloorFactor);
+        double jointBlack = s.AutoContrast
+            ? Math.Max(0, jointLo - floorKeep)
+            : Math.Max(0, Math.Min(jointLo, maxFloor) - floorKeep);
         if (jointWhite - jointBlack >= max * 0.02)
         {
             for (int c = 0; c < 3; c++)

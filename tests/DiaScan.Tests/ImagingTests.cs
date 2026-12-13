@@ -213,4 +213,51 @@ public class ImagingTests
         Assert.InRange(dev.Image.Width, 170, 180);
         Assert.InRange(dev.Image.Height, 270, 280);
     }
+
+    [Fact]
+    public void Develop_It8CalibrationAndSrgb_NeutralizesShadowCast_AndPreservesHazyBlackFloor()
+    {
+        // 1. Dark slide with DigitDia 6000's measured shadow excess (R~928, G~688, B~768) + bright highlight
+        var dark = new ScannedSlideImage(80, 80, 16, 2500, 1, hasInfrared: false);
+        for (int i = 0; i < dark.RgbSamples.Length; i += 3)
+        {
+            dark.RgbSamples[i] = 928;
+            dark.RgbSamples[i + 1] = 688;
+            dark.RgbSamples[i + 2] = 768;
+        }
+        for (int y = 10; y < 20; y++)
+            for (int x = 10; x < 20; x++)
+            {
+                int o = (y * 80 + x) * 3;
+                dark.RgbSamples[o] = 31000;
+                dark.RgbSamples[o + 1] = 30000;
+                dark.RgbSamples[o + 2] = 29500;
+            }
+
+        var devDark = Developer.Develop(dark, new ScanSettings { AutoExposure = true, AutoContrast = false, AutoCrop = false, Dust = DustLevel.Off }, 0, new DevelopOptions());
+        int bg = (40 * 80 + 40) * 3;
+        byte r = devDark.Image.Pixels[bg], g = devDark.Image.Pixels[bg + 1], b = devDark.Image.Pixels[bg + 2];
+        Assert.InRange(r, 5, 35);
+        Assert.True(Math.Abs(r - g) <= 4 && Math.Abs(b - g) <= 4, $"Expected neutral shadow, got ({r},{g},{b})");
+
+        // 2. Hazy high-key slide (darkest pixels at 8000): AutoExposure only removes physical Dmax floor, AutoContrast stretches fully.
+        var hazy = new ScannedSlideImage(80, 80, 16, 2500, 1, hasInfrared: false);
+        for (int i = 0; i < hazy.RgbSamples.Length; i += 3)
+        {
+            hazy.RgbSamples[i] = 8400;
+            hazy.RgbSamples[i + 1] = 8000;
+            hazy.RgbSamples[i + 2] = 8000;
+        }
+        for (int y = 10; y < 20; y++)
+            for (int x = 10; x < 20; x++)
+            {
+                int o = (y * 80 + x) * 3;
+                hazy.RgbSamples[o] = hazy.RgbSamples[o + 1] = hazy.RgbSamples[o + 2] = 32000;
+            }
+
+        var expOnly = Developer.Develop(hazy, new ScanSettings { AutoExposure = true, AutoContrast = false, AutoCrop = false, Dust = DustLevel.Off }, 0, new DevelopOptions());
+        var withContrast = Developer.Develop(hazy, new ScanSettings { AutoExposure = true, AutoContrast = true, AutoCrop = false, Dust = DustLevel.Off }, 0, new DevelopOptions());
+        Assert.True(expOnly.Image.Pixels[bg + 1] > 100, "AutoExposure should preserve natural haze above film Dmax.");
+        Assert.True(withContrast.Image.Pixels[bg + 1] < 45, "AutoContrast should stretch hazy shadows down near black.");
+    }
 }

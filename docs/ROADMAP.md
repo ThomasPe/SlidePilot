@@ -41,11 +41,11 @@ Am echten **Reflecta DigitDia 6000 (FW 1.16, ModelId `0x003A`)** gemessen am 10.
 | Benachrichtigungen | teilweise | Webhook gebaut. Windows-Benachrichtigung und Ton fehlen |
 | Statusboard `/status` und Status als JSON | gebaut | |
 | Magic Touch (Staubkorrektur über Infrarot) | teilweise | Einfaches Verfahren gebaut. Vergleich mit CyberView X fehlt. Stärke gilt pro Auftrag, nicht pro Magazin |
-| Auto Exposure, Auto Contrast, Auto Balance | gebaut | Nicht mit CyberView X verglichen |
+| Auto Exposure, Auto Contrast, Auto Balance | gebaut & geprüft | Mit IT8-Sensor-Neutralbalance (`E140430`), Schwarzpunkt und sRGB-Kurve gegen CyberView X (`image0002.jpg`) abgeglichen |
 | Auto Color | offen | Herstellereigenes Verfahren, Wirkung nachbilden |
 | Digital Noise Reduction | offen | |
 | Zuschnitt auf das Bildfenster | **gebaut & geprüft** | IR-basierter Zuschnitt (findet Hoch- und Querformat auch bei dunklen Nacht-/Bühnendias pixelgenau) mit 33-%-RGB-Fallback; voreingestellt an |
-| JPEG, Rohdaten als TIFF plus Infrarot, neu entwickeln aus Rohdaten | gebaut | Gamma 2,2 ist ein Startwert |
+| JPEG, Rohdaten als TIFF plus Infrarot, neu entwickeln aus Rohdaten | gebaut & geprüft | sRGB-Übertragungskurve (IEC 61966-2-1) + IT8-Sensor-Neutralbalance eingebaut |
 | Kontrollansicht | teilweise | Raster, Drehen, Nachscannen, Leer markieren gebaut. Vorher/Nachher der Staubkorrektur und Vergleich mit dem Referenzsatz fehlen |
 | Geräte-Panel (vor, zurück, anfahren, neu laden, kalibrieren) | gebaut | |
 | Kommandozeile `diascan` | gebaut | |
@@ -106,6 +106,6 @@ Am echten **Reflecta DigitDia 6000 (FW 1.16, ModelId `0x003A`)** gemessen am 10.
 - Die Einstellungsseite ändert Werte sofort, nicht erst beim Speichern.
 - Die Oberfläche liest dieselben Auftragsdaten, die der Scan gerade fortschreibt, und kann kurz einen veralteten Stand zeigen.
 - ~~Die Tests liefen bisher nur über den eingebauten Ersatz-Runner~~ → **geklärt:** `dotnet test` mit xunit läuft sauber (30/30 grün).
-- IT8-Neutralbalance (`E140430`) + Schwarzpunkt + sRGB-Kurve sind im Phase-0-Prototyp verifiziert, müssen als Nächstes sauber in `Develop.cs` übernommen und gegen alle 10 Referenzdias + Magic Touch abgestimmt werden.
+- Magic Touch (Staubkorrektur) noch an sichtbar staubigen/verkratzten Dias sowie hellem Tageslichtmotiv gegenprüfen.
 
 Die Bildschirmentwürfe für Scan- und Auftragsansicht liegen nicht im Repository. Die gebaute Oberfläche folgt ihnen.
