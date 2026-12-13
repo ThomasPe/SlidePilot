@@ -12,26 +12,26 @@ Bedeutung der Spalte Status:
 
 ## Phase 0: Messen am Gerät
 
-Am echten **Reflecta DigitDia 6000 (FW 1.16, ModelId `0x003A`)** gemessen am 10./11. Dezember 2026:
+Am echten **Reflecta DigitDia 6000 (FW 1.16, ModelId `0x003A`)** gemessen am 10.–13. Dezember 2026:
 
 | Punkt | Status | Anmerkung |
 | --- | --- | --- |
-| Verbinden, Position lesen, vor, zurück, Fach anfahren | **geklärt** | **`0x04` = vor, `0x05` = zurück** (waren vertauscht, korrigiert). **`0x80` setzt nur den Zähler** und bewegt nicht; `GoToSlideAsync` fährt nun schrittweise. `0xD7`/`0x95`/`0x0F`-Offsets, `0x18` CCD-Maske, `0xD1 0x10` (`SLIDE_INIT`) und Shading korrigiert; CCD-Kanäle kommen bereits firmware-ausgerichtet (`offset=0`). |
+| Verbinden, Position lesen, vor, zurück, Fach anfahren | **geklärt** | **`0x04` = vor, `0x05` = zurück** (waren vertauscht, korrigiert). **`0x80` setzt nur den Zähler** und bewegt nicht; `GoToSlideAsync` fährt nun schrittweise. `0xD7`/`0x95`/`0x0F`-Offsets, `0x18` CCD-Maske, `0xD1 0x10` (`SLIDE_INIT`) und Shading korrigiert; CCD-Kanäle kommen bereits firmware-ausgerichtet (`offset=0`). **Wichtiger Fund bei 2500/5000 dpi:** `RR` läuft >8 Zeilen vor `BB` (`maxChannelLead=9` bei 2500 dpi), was im alten 8er-Ringpuffer einen -8/-16-px-Versatz verursachte → in `CcdLineRealigner` durch gepoolte Kanal-Queues behoben (`R-G=0, B-G=0, IR-G=0` verifiziert). |
 | Stau provozieren, Antwort des Scanners aufzeichnen | **geklärt** | Nach ~11 s meldet `0xDD`: `SCSI status=0x02, SenseKey=0x09 ASC=0x30 ASCQ=0x01` (`Raw=7000090000000006000000003001`). `DiaScan` pausiert sauber (`pauseReason=Transport`, Exit-Code 2) und **`diascan resume` läuft nach Lösen des Staus ohne Neustart/Power-Cycle weiter!** |
-| Magazinende bei kürzerem Magazin | teilweise | Auch ganz ohne Magazin im Kanal setzte der DD6000 kein `LastFrame`-Bit (`0x20`) und scannte leere Fenster (`Mean ~0.765, Dev ~0.0055`). Kurzes Magazin bis Anschlag noch zu testen. |
-| Meldet der Scanner ein leeres Fach vor dem Scan? | **geklärt** | **Nein** (`0xDD` ist bit-identisch zu belegten Fächern). Leeres Scanfenster misst **`Mean=0.765, Dev=0.0055`** → `EmptyMinMean` auf `0.65` angepasst. Hinweis: Bei leerem Fach im Magazin unbedingt Verhalten von CyberView X vs. `0x1B` prüfen (bei `0x1B` auf leerem Schacht mit Magazin davor rückte der Scanner nach). |
-| Dauer pro Dia je Einstellung | **geklärt (1000 dpi)** | 1000 dpi RGB+IR: **~66 s** mit Kalibrierung (Dia 1), **~43 s** pro Folgedia (`skipCal=True` akzeptiert). 2500/5000 dpi noch offen. |
-| Referenzsatz mit CyberView X scannen | offen | 20 bis 30 Dias, Maßstab für Staubkorrektur, Farbe und Schärfe |
-| Mehrfachbelichtung am Gerät testen | offen | Nimmt die Firmware des 6000 den Modus an? |
-| Drift der Kalibrierung messen | offen | Legt die Pausendauer für eine neue Kalibrierung fest (heute 30 min) |
-| Fokus | offen | Protokoll kennt Fokusposition und Autofokus-Modus, der Treiber setzt beides nicht |
+| Magazinende bei kürzerem Magazin | **geklärt** | Der DD6000 setzt das `LastFrame`-Bit (`0x20`) **nie** – auch über Fach 100 hinaus meldet `0xDD` konstant `Flags=0x05, Last=False` und scannt endlos leere Fenster (`Mean ~0.792, Dev ~0.036`). Magazinende wird über die Magazingröße gesteuert (optional später „N leere Fächer in Folge“). |
+| Meldet der Scanner ein leeres Fach vor dem Scan? | **geklärt** | **Nein** (`0xDD` ist auch bei leerem Fach mitten im Magazin bit-identisch). Leeres Scanfenster misst `Mean=0.765 / Dev=0.0055` (mit Shading) bzw. `Mean=0.792 / Dev=0.036` (ohne Shading) → `EmptyMinMean=0.65`, `EmptyMaxDeviation=0.06`. |
+| Dauer pro Dia je Einstellung | **geklärt** | 1000 dpi RGB+IR: **66 s** (mit Kal.) / **43 s** (`skipCal`). 2500 dpi RGB+IR: **111 s** / **85 s** (100 MB Rohdaten, 1,7 MB JPEG; zum Vergleich CyberView X: ~150 s/Dia). 2500 dpi RGB ohne IR: **64 s**. 5000 dpi RGB+IR: **562 s** (~9m22) / **531 s** (~8m51, 401 MB Rohdaten, 6,3 MB JPEG). Kalibrier-Overhead konstant ~25–34 s. |
+| Referenzsatz mit CyberView X + IT8-Kalibrierdia | **geklärt** | 10 CyberView-X-Referenzscans (2500 dpi, **Auto Exposure + Magic Touch**) in `C:\Diascan` + 2500-dpi-16-Bit-Rohscan des SilverFast IT8.7/1-Targets **`E140430`** (Fuji Provia). 24-stufiger Graukeil zeigt exakte Sensor-Neutralbalance (`R→G: 0.9558·R - 291`, `B→G: 1.0161·B - 124`; ca. +290 Rot-Überschuss in Tiefen durch IR-Restempfindlichkeit auf Film). Mit IT8-Balance + Schwarzpunkt + sRGB-Kurve deckt sich DiaScan im 1:1-Vergleich (`image0002.jpg`) mit CyberView X bei besserer Lichterzeichnung. |
+| Mehrfachbelichtung am Gerät testen | **geklärt** | **Ja, nativ in Hardware unterstützt!** `MODE SELECT[10]=0x04` + 53-Byte `0xDC` liefert 3 Belichtungen pro Zeile + IR (`RR/GG/BB`, `R1/G1/B1`, `R2/G2/B2`, `II` → 10 Kanal-Zeilen/Bildzeile). Auch Mehrfachabtastung (`MultiSamplePasses=2`) läuft nativ (`2× RGB + 1× IR` → 7 Kanal-Zeilen/Bildzeile). |
+| Drift der Kalibrierung messen | **geklärt** | 32-min-Messreihe (`15:45` kalt → `16:17` warm): Kaltstart → warm (erste 6 min) ~3–6 % Shift (`Gain B 31→33`, `ADC R 44→46`); Warmbetrieb (6→31 min) `< 1 %` Helligkeitsdrift (`Mean 0.0238→0.0240`). Einmal kalibrieren am Magazinstart + 30-min-Pausengrenze bestätigt. |
+| Fokus | **geklärt** | DD6000 ist **Fixfokus** (kein Fokusmotor). `0xD1 0x10` mit `param=1/100/500` liefert identische Zeit (`31,5 s`) und Schärfe (`LaplacianVar=33.9`). `0xD1 0x10` ist reines `SLIDE_INIT`. |
 
 ## Phase 1a: Scan-Kern
 
 | Feature | Status | Anmerkung |
 | --- | --- | --- |
 | Aufträge, Magazine, Journal `auftrag.json` | gebaut | |
-| Scan mit Pause und Fortsetzen bei Stau, Lesefehler, getrenntem Scanner, vollem Laufwerk | gebaut | Wie der echte Scanner einen Stau meldet, ist ungeprüft |
+| Scan mit Pause und Fortsetzen bei Stau, Lesefehler, getrenntem Scanner, vollem Laufwerk | gebaut & geprüft (Stau) | Stau am echten DD6000 (`09/30/01`) inkl. `resume` ohne Neustart verifiziert |
 | Fortsetzen nach Stopp, Absturz, Neustart | gebaut | |
 | Ordner und Dateinummer gleich Fachposition | gebaut | |
 | Leere Fächer | teilweise | Erkennung nach dem Scan, Dateien werden gelöscht. Überspringen vor dem Scan fehlt (Phase 0) |
@@ -57,13 +57,15 @@ Am echten **Reflecta DigitDia 6000 (FW 1.16, ModelId `0x003A`)** gemessen am 10.
 
 ## Phase 1b: Lieferung und KI-Zugang
 
+> **Scope-Entscheidung (12.12.2026):** Kundenportal, Azure-Upload und Download-Seite werden **nicht** Teil von DiaScan — das übernimmt später ggf. ein eigenes Projekt. DiaScan liefert lokal (Ordnerstruktur, ZIP, Export auf Datenträger).
+
 | Feature | Status | Anmerkung |
 | --- | --- | --- |
 | Lieferungsansicht | teilweise | Zusammenfassung je Magazin und Ordnerpfad |
-| Azure-Sync mit Warteschlange | offen | |
-| Download-Seite mit „Alles herunterladen“ | offen | |
+| Azure-Sync mit Warteschlange | ausgegliedert | Nicht Teil von DiaScan (später eigenes Projekt) |
+| Download-Seite mit „Alles herunterladen“ | ausgegliedert | Nicht Teil von DiaScan (später eigenes Projekt) |
 | ZIP pro Magazin | offen | |
-| Automatisches Löschen im Speicher | offen | |
+| Automatisches Löschen im Speicher | ausgegliedert | Entfällt mit Kundenportal/Azure |
 | Export auf Datenträger | offen | |
 | MCP-Server | offen | Die HTTP-Schnittstelle der App deckt die Befehle bereits ab |
 
@@ -94,16 +96,16 @@ Am echten **Reflecta DigitDia 6000 (FW 1.16, ModelId `0x003A`)** gemessen am 10.
 
 - Über welchen Dienst kommen die Benachrichtigungen aufs Handy?
 - Gesamt-ZIP pro Auftrag zusätzlich zur Magazin-ZIP?
-- Wie lange bleibt der Download verfügbar, wie lange bleiben die Rohdaten?
-- Auf welchem Laufwerk liegen die Rohdaten (bis 355 GB bei 2500 dpi, 1,4 TB bei 5000 dpi pro großem Auftrag)?
-- Heißt die heute genutzte Helligkeitskorrektur in CyberView X Auto Exposure oder Auto Contrast?
+- Wie lange bleiben die Rohdaten auf dem Scan-PC?
+- Auf welchem Laufwerk liegen die Rohdaten (ca. 100 GB/1.000 Dias bei 2500 dpi FullSquareMount, 400 GB/1.000 Dias bei 5000 dpi)?
+- ~~Heißt die heute genutzte Helligkeitskorrektur in CyberView X Auto Exposure oder Auto Contrast?~~ → **geklärt: Auto Exposure** (zusammen mit Magic Touch).
 - Open Source: Lizenz und rechtliche Lage des Protokollwissens.
 
 ## Bekannte Schwächen im Code
 
 - Die Einstellungsseite ändert Werte sofort, nicht erst beim Speichern.
 - Die Oberfläche liest dieselben Auftragsdaten, die der Scan gerade fortschreibt, und kann kurz einen veralteten Stand zeigen.
-- Die Tests liefen bisher nur über den eingebauten Ersatz-Runner (`-p:OfflineShim=true`), nicht über `dotnet test` mit xunit.
-- Schwellwerte für leeres Fach, sehr dunkel, Staubkorrektur und Zuschnitt sind Startwerte ohne echte Scans.
+- ~~Die Tests liefen bisher nur über den eingebauten Ersatz-Runner~~ → **geklärt:** `dotnet test` mit xunit läuft sauber (30/30 grün).
+- IT8-Neutralbalance (`E140430`) + Schwarzpunkt + sRGB-Kurve sind im Phase-0-Prototyp verifiziert, müssen als Nächstes sauber in `Develop.cs` übernommen und gegen alle 10 Referenzdias + Magic Touch abgestimmt werden.
 
 Die Bildschirmentwürfe für Scan- und Auftragsansicht liegen nicht im Repository. Die gebaute Oberfläche folgt ihnen.

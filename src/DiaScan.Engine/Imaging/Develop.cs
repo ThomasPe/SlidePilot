@@ -17,9 +17,9 @@ public sealed class DevelopOptions
     public double Gamma { get; set; } = 2.2;
     public double WhitePercentile { get; set; } = 0.999;
     public double BlackPercentile { get; set; } = 0.001;
-    /// <summary>An empty slot lets the light through unfiltered: bright and very even (measured on DD6000: Mean ~0.765, Dev ~0.0055).</summary>
+    /// <summary>An empty slot lets the light through unfiltered: bright and very even (measured on DD6000: shaded Mean ~0.765 / Dev ~0.0055, unshaded Mean ~0.792 / Dev ~0.036).</summary>
     public double EmptyMinMean { get; set; } = 0.65;
-    public double EmptyMaxDeviation { get; set; } = 0.02;
+    public double EmptyMaxDeviation { get; set; } = 0.06;
     /// <summary>Normal dark indoor slides with square-mount borders measure ~0.025 linear mean; reserve flag for genuinely black slides.</summary>
     public double DarkMaxMean { get; set; } = 0.015;
     /// <summary>Above this share of "defect" pixels the IR channel is not usable (e.g. Kodachrome) and is ignored.</summary>

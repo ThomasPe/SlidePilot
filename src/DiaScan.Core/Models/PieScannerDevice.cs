@@ -522,6 +522,7 @@ public sealed class PieScannerDevice : IDisposable
                     $"Scanning {req.Dpi} DPI ({realigner.EmittedRows}/{geom.HeightLines} lines)..."));
             }
 
+            _log?.Invoke($"Stream complete: emitted={realigner.EmittedRows}/{geom.HeightLines}, maxChannelLead={realigner.MaxBufferedLead}");
             progress?.Report(new ScanProgress(geom.HeightLines, geom.HeightLines, "Scan complete"));
             return image;
         }

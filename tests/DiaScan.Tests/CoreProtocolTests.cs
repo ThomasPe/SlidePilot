@@ -146,6 +146,41 @@ public class ProtocolAndImagingTests
     }
 
     [Fact]
+    public void CcdLineRealigner_DoesNotWrapWhenChannelStreamsFarAhead()
+    {
+        // Simulates DigitDia 6000 at 2500/5000 DPI: firmware-aligned (offset=0), but RR arrives 20 lines ahead of BB.
+        var realigner = new CcdLineRealigner(widthPx: 2, bitsPerChannel: 16, hasInfrared: true, filterOffset1: 0, filterOffset2: 0);
+        var emitted = new List<(int Y, ushort R, ushort G, ushort B, ushort IR)>();
+        byte[] raw = new byte[2 + 4];
+
+        void Push(ushort tag, ushort marker)
+        {
+            BinaryPrimitives.WriteUInt16LittleEndian(raw.AsSpan(0, 2), tag);
+            BinaryPrimitives.WriteUInt16LittleEndian(raw.AsSpan(2, 2), marker);
+            BinaryPrimitives.WriteUInt16LittleEndian(raw.AsSpan(4, 2), marker);
+            realigner.PushRawTaggedLine(raw, (y, r, g, b, ir) => emitted.Add((y, r[0], g[0], b[0], ir[0])));
+        }
+
+        // Send 20 R lines and 10 G lines before any B/IR arrives
+        for (int i = 0; i < 20; i++) Push(0x5252, (ushort)(1000 + i));
+        for (int i = 0; i < 10; i++) Push(0x4747, (ushort)(2000 + i));
+        Assert.Empty(emitted);
+        Assert.Equal(20, realigner.MaxBufferedLead);
+
+        for (int i = 0; i < 10; i++)
+        {
+            Push(0x4242, (ushort)(3000 + i));
+            Push(0x4949, (ushort)(4000 + i));
+        }
+
+        Assert.Equal(10, emitted.Count);
+        for (int i = 0; i < 10; i++)
+        {
+            Assert.Equal((i, (ushort)(1000 + i), (ushort)(2000 + i), (ushort)(3000 + i), (ushort)(4000 + i)), emitted[i]);
+        }
+    }
+
+    [Fact]
     public async Task BatchScanMagazine_CalibrateOncePerBatch_ScansAllSlidesAndWritesRgbPlusIrTiffs()
     {
         using var transport = new MockDigitDiaTransport(pieModelId: 0x003A, maxOpticalDpi: 5000, magazineCapacity: 5);

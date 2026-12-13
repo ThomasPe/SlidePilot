@@ -395,10 +395,12 @@ For reference when tuning your image post-processing pipeline, the DigitDia 6000
 ## 9. Observations vs. Remaining Hardware-Verification Items
 
 * **Directly Observed**: Everything in Sections 1–8 (USB IDs, `usbscan.sys` IOCTLs, 64KB `0xFFF0` bulk chunking, bridge registers, knock sequences, SCSI phase machine, all 6-byte SCSI opcodes, `CyberScanner.cpp` slide/magazine `0xD1`/`0xDD` mappings, DD5000 vs DD6000 step inversion, exact DPI tables, `MODE SELECT` flags, 2-byte ASCII `"RR"`/`"GG"`/`"BB"`/`"II"` line tags, CCD offset ring buffer, `0xD7`/`0xDC` exposure structs, and Q4.12 host shading).
-* **Requires Live Verification on Your DigitDia 6000**:
-  * **Exact Channel Order in Ring Buffer Offset**: Confirm whether R, G, B, or IR leads by `filter_offset1` vs `filter_offset1 + filter_offset2` lines on your specific DigitDia 6000 firmware revision (immediately visible from the first 20 raw tagged lines of a 250 DPI test scan!).
-  * **Hardware Calibration vs. Host-Only Shading**: Whether your DigitDia 6000 firmware revision returns `"With HW ID"` (skipping dark calibration) and what exact `INQUIRY[0x64]` bits it reports.
-  * **Focus Range (`0xD1` action `0x10`)**: Minimum/maximum valid stepper focus values for your DigitDia 6000 lens assembly (easily observed via `INQUIRY` / `0xEC` or live step sweep).
+* **Live-Verified on Reflecta DigitDia 6000 (`0x003A`, FW `1.16`, Dec 2026)**:
+  * **Channel Alignment & Lead**: Firmware delivers `RR`/`GG`/`BB`/`II` lines **already vertically aligned (`offset=0`)**, even though `GET_PARAM[6..7]` reports `(8, 8)`. However, `RR` streams ahead of `BB` by up to `9` lines at 2500 DPI and `~20` lines at 5000 DPI — host demux buffers MUST be unbounded queues (not an 8-slot ring buffer) to prevent silent row wrap-around.
+  * **Hardware Calibration & `INQUIRY[0x64]`**: DD6000 FW 1.16 reports `INQUIRY[0x64] = 0x00` and `Block95` shading descriptor `7383 px × 20 lines × 16-bit`; host-side Q4.12 white shading (subsampled via `0x18` CCD mask) works cleanly and `MODE SELECT[9] |= 0x08` (`skipCal=True`) is accepted on subsequent slides.
+  * **Fixed Focus (`0xD1` action `0x10`)**: DD6000 is **fixed-focus** (`0xD1 0x10` is `SLIDE_INIT`; sweeping `param = 1 / 100 / 500` produces identical scan times and sharpness).
+  * **Hardware Multi-Exposure & Multi-Sample**: Both are natively supported in single-pass hardware! `MODE SELECT[10] = 0x04` + 53-byte `0xDC` emits **10 channel-lines/row** (`RR/GG/BB` + `R1/G1/B1` + `R2/G2/B2` + `II`); `MultiSamplePasses = 2` emits **7 channel-lines/row** (`2× RGB + 1× IR`).
+  * **Magazine End (`0xDD` bit `0x20`) & Jam Sense**: DD6000 FW 1.16 **never sets `LastFrame` (`0x20`)** even past slot 100; mechanical transport jams report `SCSI status=0x02, SenseKey=0x09, ASC=0x30, ASCQ=0x01` and recover cleanly via `resume` without power-cycling.
   * **Multi-Model Additions**: When adding `MF5000` (`0x0146`), `RPS7200` (`0x0144`), or `PS7200` (`0x0145`) later, check each plugin's `INQUIRY` DPI table and whether it uses film-strip motor commands (`0xD1` / `0xDF`) vs slide-magazine commands.
 
 ---

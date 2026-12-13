@@ -21,12 +21,13 @@ public sealed class CcdLineRealigner
     private readonly int _bytesPerSample;
     private readonly bool _hasInfrared;
     private readonly int[] _channelOffsets;
-    private readonly int _ringDepth;
-    private readonly ushort[][][] _rings; // [channel][slot][x]
+    private readonly Queue<ushort[]>[] _queues;
+    private readonly Stack<ushort[]> _bufferPool = new();
     private readonly int[] _receivedCounts;
     private readonly ShadingCorrector? _shading;
 
     public int EmittedRows { get; private set; }
+    public int MaxBufferedLead { get; private set; }
 
     /// <param name="widthPx">Pixels per scan line.</param>
     /// <param name="bitsPerChannel">8 or 16.</param>
@@ -47,22 +48,18 @@ public sealed class CcdLineRealigner
         _hasInfrared = hasInfrared;
         _shading = shading;
 
-        // Trilinear CCD channel offsets: R=0, G=offset1, B=offset1+offset2, IR=offset1+offset2 (aligned when all channels reach maxOffset)
+        // Trilinear CCD channel offsets: R=0, G=offset1, B=offset1+offset2, IR=offset1+offset2.
+        // Using unbounded per-channel queues (with pooled line buffers) prevents silent ring wrap-around
+        // when the DigitDia 6000 streams RR lines >8 rows ahead of BB at 2500/5000 DPI.
         int maxOffset = filterOffset1 + filterOffset2;
         _channelOffsets = [0, filterOffset1, maxOffset, maxOffset];
-        // Keep extra ring headroom so a channel arriving 1-2 lines early (e.g. RR GG II RR GG BB II) never overwrites an unemitted row.
-        _ringDepth = Math.Max(8, maxOffset + 4);
 
         int channelCount = hasInfrared ? 4 : 3;
-        _rings = new ushort[channelCount][][];
+        _queues = new Queue<ushort[]>[channelCount];
         _receivedCounts = new int[channelCount];
         for (int c = 0; c < channelCount; c++)
         {
-            _rings[c] = new ushort[_ringDepth][];
-            for (int s = 0; s < _ringDepth; s++)
-            {
-                _rings[c][s] = new ushort[widthPx];
-            }
+            _queues[c] = new Queue<ushort[]>(32);
         }
     }
 
@@ -109,13 +106,18 @@ public sealed class CcdLineRealigner
         }
 
         int chIdx = (int)channel;
-        if (chIdx >= _rings.Length)
+        if (chIdx >= _queues.Length)
         {
             return; // Ignore IR line if caller only requested RGB
         }
 
-        int lineNum = _receivedCounts[chIdx];
-        ushort[] slot = _rings[chIdx][lineNum % _ringDepth];
+        int lineNum = _receivedCounts[chIdx]++;
+        if (lineNum < _channelOffsets[chIdx])
+        {
+            return; // Drop leading lines before this channel's alignment offset
+        }
+
+        ushort[] slot = _bufferPool.Count > 0 ? _bufferPool.Pop() : new ushort[_widthPx];
         ReadOnlySpan<byte> pixels = rawLine.Slice(2, _widthPx * _bytesPerSample);
 
         if (_bytesPerSample == 2)
@@ -129,36 +131,41 @@ public sealed class CcdLineRealigner
         {
             for (int x = 0; x < _widthPx; x++)
             {
-                // Promote 8-bit sample to 16-bit range (x * 257) or preserve 0..255 depending on caller;
-                // store raw 8-bit value in low byte when 8-bit mode is active.
                 slot[x] = pixels[x];
             }
         }
 
         _shading?.ApplyInPlace(chIdx, slot, _bytesPerSample == 2 ? (ushort)65535 : (ushort)255);
-        _receivedCounts[chIdx] = lineNum + 1;
+        _queues[chIdx].Enqueue(slot);
+        if (_queues[chIdx].Count > MaxBufferedLead)
+        {
+            MaxBufferedLead = _queues[chIdx].Count;
+        }
 
-        // Check if every active channel has received enough lines to emit row `EmittedRows`
-        while (CanEmitRow(EmittedRows))
+        // Emit rows whenever every active channel has at least one aligned line queued.
+        while (CanEmitRow())
         {
             int y = EmittedRows;
-            ReadOnlySpan<ushort> r = _rings[0][(y + _channelOffsets[0]) % _ringDepth];
-            ReadOnlySpan<ushort> g = _rings[1][(y + _channelOffsets[1]) % _ringDepth];
-            ReadOnlySpan<ushort> b = _rings[2][(y + _channelOffsets[2]) % _ringDepth];
-            ReadOnlySpan<ushort> ir = _hasInfrared
-                ? _rings[3][(y + _channelOffsets[3]) % _ringDepth]
-                : ReadOnlySpan<ushort>.Empty;
+            ushort[] r = _queues[0].Dequeue();
+            ushort[] g = _queues[1].Dequeue();
+            ushort[] b = _queues[2].Dequeue();
+            ushort[]? ir = _hasInfrared ? _queues[3].Dequeue() : null;
 
-            onAlignedRow(y, r, g, b, ir);
+            onAlignedRow(y, r, g, b, ir is not null ? ir : ReadOnlySpan<ushort>.Empty);
             EmittedRows++;
+
+            _bufferPool.Push(r);
+            _bufferPool.Push(g);
+            _bufferPool.Push(b);
+            if (ir is not null) _bufferPool.Push(ir);
         }
     }
 
-    private bool CanEmitRow(int rowIndex)
+    private bool CanEmitRow()
     {
-        for (int c = 0; c < _rings.Length; c++)
+        for (int c = 0; c < _queues.Length; c++)
         {
-            if (_receivedCounts[c] <= rowIndex + _channelOffsets[c])
+            if (_queues[c].Count == 0)
             {
                 return false;
             }
