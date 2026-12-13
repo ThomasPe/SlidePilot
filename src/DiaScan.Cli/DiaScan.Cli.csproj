@@ -8,4 +8,7 @@
     <AssemblyName>diascan</AssemblyName>
     <RootNamespace>DiaScan.Cli</RootNamespace>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\DiaScan.Core\DiaScan.Core.csproj" />
+  </ItemGroup>
 </Project>

@@ -1,5 +1,8 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using DiaScan.Core.Models;
+using DiaScan.Core.Protocol;
+using DiaScan.Core.Transport;
 
 // diascan: command line for the running DiaScan app. Talks to its local HTTP interface,
 // so everything goes through the same scan engine as the UI.
@@ -9,6 +12,7 @@ const string Help = """
 
       diascan status                                  Zustand des Scanners und des laufenden Magazins
       diascan watch                                   Zustand alle 2 s, endet bei Pause oder Ende (Exit-Code 2 bei Pause)
+      diascan probe                                   Rein lesender USB-Hardware-Dump (INQUIRY/0xDD/0xD7/Block95) für neue Modelle
       diascan batch <Name> <Größe> [--dpi N]          Neues Magazin anlegen und direkt starten
       diascan magazines                               Alle Magazine mit Stand und Ordnerpfad
       diascan pause | stop
@@ -35,6 +39,11 @@ if (list.Count == 0 || list[0] is "help" or "--help" or "-h")
 {
     Console.WriteLine(Help);
     return 0;
+}
+
+if (list[0] == "probe")
+{
+    return await RunUsbProbeAsync();
 }
 
 using var http = new HttpClient { BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/"), Timeout = TimeSpan.FromMinutes(30) };
@@ -283,4 +292,67 @@ static string? TakeValue(List<string> a, string flag)
     string value = a[i + 1];
     a.RemoveRange(i, 2);
     return value;
+}
+
+static async Task<int> RunUsbProbeAsync()
+{
+    if (!OperatingSystem.IsWindows())
+    {
+        Console.Error.WriteLine("`diascan probe` unterstützt derzeit nur Windows (usbscan.sys).");
+        return 1;
+    }
+
+    var allDevices = UsbscanTransport.EnumerateDevices(filterKnownOnly: false);
+    Console.WriteLine("## DiaScan Hardware Probe");
+    Console.WriteLine();
+    Console.WriteLine($"Gefundene `usbscan.sys`-Geräte: {allDevices.Count}");
+    foreach (var d in allDevices)
+    {
+        bool known = ScannerModelRegistry.IsSupportedUsbId(d.VendorId, d.ProductId);
+        Console.WriteLine($"- `{d.DevicePath}`: `VID=0x{d.VendorId:X4}`, `PID=0x{d.ProductId:X4}`, `bcdDevice=0x{d.BcdDevice:X4}` {(known ? "(PIE/Reflecta)" : "(unbekannt)")}");
+    }
+
+    if (allDevices.Count == 0)
+    {
+        Console.WriteLine();
+        Console.WriteLine("Kein Scanner unter `\\\\.\\Usbscan0..15` gefunden. Ist das Gerät eingeschaltet, per USB verbunden und der Windows-`usbscan.sys`-Treiber aktiv?");
+        return 1;
+    }
+
+    var target = allDevices.FirstOrDefault(d => ScannerModelRegistry.IsSupportedUsbId(d.VendorId, d.ProductId), allDevices[0]);
+    Console.WriteLine();
+    Console.WriteLine($"Verbinde rein lesend mit `{target.DevicePath}` (kein Motortransport)...");
+    try
+    {
+        using var scanner = PieScannerDevice.ConnectUsbscan(target.DevicePath);
+        var inq = scanner.Inquiry;
+        var st = await scanner.GetStatusAsync();
+        var cal = await scanner.ReadCalibrationInfoAsync();
+        byte[] block95 = await scanner.ReadHardwareParamBlockAsync();
+        var calDesc = CalibrationDescriptor.ParseFromBlock95(block95);
+
+        Console.WriteLine();
+        Console.WriteLine("```text");
+        Console.WriteLine($"Profile:       {scanner.Profile.DisplayName}");
+        Console.WriteLine($"USB:           VID=0x{target.VendorId:X4} PID=0x{target.ProductId:X4} bcd=0x{target.BcdDevice:X4} Path={target.DevicePath}");
+        Console.WriteLine($"Vendor/Prod:   '{inq.Vendor}' / '{inq.Product}' | Sig='{inq.Signature}'");
+        Console.WriteLine($"Firmware:      '{inq.FirmwareVersion}' | ModelId=0x{inq.PieModelId:X4} | HwRev={inq.HardwareRevision} | Cap64=0x{inq.CapabilityFlags:X2}");
+        Console.WriteLine($"Optical:       MaxDPI={inq.MaxOpticalDpi} | MaxWidth={inq.MaxOpticalScanWidthPx} px | ProfileDPIs=[{string.Join(", ", scanner.Profile.SupportedDpis)}]");
+        Console.WriteLine($"Status (0xDD): Slide={st.CurrentSlideIndex} FeederReady={st.IsSlideFeederReady} LastFrame={st.IsLastFrame} Flags=0x{st.StatusFlags:X2} Raw={Convert.ToHexString(st.RawBytes)}");
+        Console.WriteLine($"Calib  (0xD7): IT=[{string.Join(",", cal.IntegrationTime)}] Gain=[{string.Join(",", cal.Gain)}] ADC=[{string.Join(",", cal.AdcOffset)}] Light=0x{cal.Light:X2}");
+        Console.WriteLine($"Block95:       Width={calDesc.WidthPx} px | Lines={calDesc.LineCount} | Bits={calDesc.BitsPerPixel}");
+        Console.WriteLine($"INQUIRY[0x24..0x3F]: {Convert.ToHexString(inq.RawBytes.AsSpan(0x24, 0x1C))}");
+        Console.WriteLine($"INQUIRY[0x60..0x7F]: {Convert.ToHexString(inq.RawBytes.AsSpan(0x60, 0x20))}");
+        Console.WriteLine($"INQUIRY[0x80..0xA3]: {Convert.ToHexString(inq.RawBytes.AsSpan(0x80, 0x24))}");
+        Console.WriteLine($"D7[60..102]:         {Convert.ToHexString(cal.RawBytes.AsSpan(60, 43))}");
+        Console.WriteLine($"Block95[0..39]:      {Convert.ToHexString(block95.AsSpan(0, 40))}");
+        Console.WriteLine("```");
+        return 0;
+    }
+    catch (Exception ex)
+    {
+        Console.Error.WriteLine($"Fehler beim Auslesen von {target.DevicePath}: {ex.Message}");
+        Console.Error.WriteLine("Hinweis: Falls DiaScan.App oder CyberView X noch laufen, zuerst schließen (USB-Zugriff ist exklusiv).");
+        return 1;
+    }
 }

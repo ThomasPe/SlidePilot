@@ -193,11 +193,13 @@ All CDBs are 6 bytes. 24-bit transfer counts in `CDB[2..4]` are **big-endian**; 
   2. **`0x0013` — Set Per-Channel Exposure (8 B total, sent 3x for R/G/B, `0x1000F1A0`)**:
      `[0x0013, 0x0004, u8 channel, 0x00, u16_le exposure]` (`channel`: `0x02`=R, `0x04`=G, `0x08`=B)
   3. **`0x0014` — Set Per-Channel Highlight/Shadow (8 B total, sent 3x for R/G/B, `0x1000F380`)**:
-     `[0x0014, 0x0004, u8 channel, 0x00, 0x64, u8 value]`
+     `[0x0014, 0x0004, u8 channel, 0x00, 0x64, u8 shadow]`
+     * **Live-verified on DD6000 FW 1.16**: Highlight is `0x64` (100%); `shadow` must be `< highlight` (use `0x00` — sending `100` fails with Sense `05/26/89`).
   4. **`0x0017` — Set Scan Option / Multi-Sample Count (6 B total, `0x10022F16`)**:
-     `[0x0017, 0x0002, u8 count_or_opt, 0x00]` (typically `0x01` for normal 1x scan)
+     `[0x0017, 0x0002, u8 count_or_opt, 0x00]` (`0x01` for normal 1x scan; `0x02` enables 2x hardware multi-sampling on DD6000 -> `2× RGB + 1× IR` = 7 channel-lines/row).
   5. **`0x0095` — Request Hardware Parameter Block (6 B total, `0x1000F560`)**:
      `[0x0095, 0x0000, 0x0000]` -> sleep `500 ms` -> `0x08` READ of `0x80` (128) bytes.
+     * **Live-verified calibration descriptor layout (DD6000 FW 1.16)**: `[5] = entry_size` (6), `[6] = entry_count` (4), followed by 6-byte entries starting at offset `8`: `[+0] type (0x00/0x08/0x10/0x20)`, `[+1] sendBits`, `[+2] receiveBits`, `[+3] nLines` (`20`), `[+4..+5] pixelsPerLine (u16_le)` (`7383`).
 
 #### `0x15` — `MODE SELECT` (16 Bytes OUT, `0x1001B980`, `0x10022E66–0x10022FC3`)
 * **CDB**: `15 00 00 00 10 00`
@@ -212,8 +214,8 @@ All CDBs are 6 bytes. 24-bit transfer counts in `CDB[2..4]` are **big-endian**; 
 | `5` | `u8` | **Bit Depth**: `0x04` = **8-bit/channel**, `0x20` = **16-bit/channel** |
 | `6` | `u8` | **Packing Format**: `0x04` = **Line-indexed (self-tagged `RR`/`GG`/`BB`/`II` lines)**, `0x01` = pixel-packed (used for autofocus) |
 | `7..8` | `u16_le` | `0x0100` (bytes `0x00, 0x01` -> little-endian 16-bit samples!) |
-| `9` | `u8` | **Quality / Speed**: `0x00` = Preview/Fast, `0x01` = Normal/Quality |
-| `10` | `u8` | **Mode Flags**: `0x00` normal, `| 0x04` = Multi-Exposure, `0x08` = AutoFocus scan |
+| `9` | `u8` | **Quality / Calibration Skip**: `0x00` = Preview/Fast, `0x01` = Normal/Quality; **bit 3 (`| 0x08`) = `skipCalibration`** (verified on DD6000 FW 1.16: skips emitting shading calibration lines after `0x1B`) |
+| `10` | `u8` | **Mode Flags**: `0x00` normal, `| 0x04` = **Hardware Multi-Exposure** (verified on DD6000 FW 1.16: emits 10 channel-lines/row = `RR/GG/BB` + `R1/G1/B1` + `R2/G2/B2` + `II`), `0x08` = AutoFocus (unused on fixed-focus DD6000) |
 | `11` | `u8` | `0x00` |
 | `12` | `u8` | **Calibration / Hardware Mode Bits**: initialized from `INQUIRY[0x64]` (`0x00`/`0x02`/`0x06`/`0x12`), bit 0 (`0x01`) = calibration pass |
 | `13` | `u8` | `0x80` (threshold = 128) |
@@ -222,16 +224,22 @@ All CDBs are 6 bytes. 24-bit transfer counts in `CDB[2..4]` are **big-endian**; 
 
 #### `0x1B` — `SCAN` (No Data)
 * **Start scan**: `1B 00 00 00 01 00` (`0x1001FA28`)
+  * **Live-verified Sense codes**: `02/04/01` = warming up (retry after ~3 s); **`06/82/00` = calibration disable not granted (`MUST_CALIBRATE`)** — host must run the calibration phase even if `skipCalibration` was requested!
 * **Stop / Park**: `1B 00 00 00 00 00` (`0x1000F7D0`)
 
-#### `0x0F` — `GET_PARAM` (18 Bytes IN, `0x1000F6E0`)
+#### `0x18` — `READ_CCD_MASK` (`SCSI_COPY`, `widthPx` Bytes IN, live-verified on DD6000 FW 1.16)
+* **CDB**: `18 00 <be24 cal_width_px> 00` (e.g. `7383` bytes from `Block95`)
+* **Response**: Active-pixel CCD mask (`0x00` = active pixel at current DPI, `0x70` = skipped). Used to subsample the full-width 7383-px Q4.12 shading table to any lower DPI (`250`/`500`/`1000`/`2500`).
+
+#### `0x0F` — `GET_PARAM` (18 Bytes IN, `0x1000F6E0`, live-verified on DD6000 FW 1.16)
 * **CDB**: `0F 00 00 00 12 00`
 * **Response**:
   * `[0..1]` (`u16_le`): `width_px` (pixels per line)
   * `[2..3]` (`u16_le`): `height_lines` (total scan lines)
-  * `[6]` (`u8`): `filter_offset1` (CCD physical line offset 1)
-  * `[7]` (`u8`): `filter_offset2` (CCD physical line offset 2; ring buffer depth = `filter_offset1 + filter_offset2 + 1`)
-  * `[14..15]` (`u16_le`): `bytes_per_line` (includes the **2-byte ASCII channel tag** prefix!)
+  * `[4..5]` (`u16_le`): `bytes_per_channel_line` (pixel payload only; **wire bytes per indexed line = `bytes_per_channel_line + 2`** for the 2-byte ASCII tag!)
+  * `[6]` (`u8`): `filter_offset1` (reported `8` on DD6000, though firmware already aligns channels to `offset = 0`)
+  * `[7]` (`u8`): `filter_offset2` (reported `8` on DD6000)
+  * `[14..15]` (`u16_le`): `available_lines` / buffer count
 
 #### `0x08` — `READ` (Variable IN, `0x1001BAF0`, `0x10031BB0`)
 * **CDB**: `08 00 <be24 channel_lines> 00`
@@ -269,7 +277,7 @@ Payload is `[u8 action, u16_le param, u8 flags]` (always preceded by `TEST UNIT 
 | `FilmEjectRight()` | `cmd 8` (`arg=1`) | `[0x03, 0x00, 0x00, 0x00]` | Load / pull slide to right (into scan gate) |
 | `FilmNext(count)` | `cmd 9` | `[0x04, count_le16, 0x00]` | Move magazine **forward** `count` slides (pushes slide into scan gate; **verified on real DD6000 FW 1.16**) |
 | `FilmPrev(count)` | `cmd 9` | `[0x05, count_le16, 0x00]` | Move magazine **backward** `count` slides (**verified on real DD6000 FW 1.16**) |
-| *(Pre-scan Focus)* | internal (`0x1001F9BF`) | `[0x10, focus_le16, 0x00]` | Set lens **focus position** right before `0x1B` SCAN |
+| *(Pre-scan Slide Init / Focus)* | internal (`0x1001F9BF`) | `[0x10, param_le16, 0x00]` | **Pre-scan `SLIDE_INIT`** right before `0x1B` SCAN (`param = 1` on fixed-focus DD6000; lens focus position on motorized-focus models) |
 | `Reset()` | `cmd 36` (`0x24`) | `[0x40, 0x00, 0x00, 0x00]` | **Reload Magazine / Reset Transport** (`Tool_Main_ReloadMagazine`) — requires **6s + 4s** sleep! |
 | `SetFilmIndex(idx)` | `cmd 38` (`0x26`) | `[0x80, idx_le16, 0x00]` | **Set Current Position counter only** — **verified on real DD6000 FW 1.16**: updates `0xDD[2]` without physically moving the magazine! |
 
@@ -284,15 +292,16 @@ Payload is `[u8 action, u16_le param, u8 flags]` (always preceded by `TEST UNIT 
 
 ### 4.3 Calibration, Exposure & Shading Commands (`0xD7`, `0xDC`, `0xE0`, `0xEB`)
 
-#### `0xD7` — `READ_CALIBRATION_INFO` (103 Bytes IN, `0x1000F8C0`, `0x1001A234`)
-Reads the scanner firmware's current/auto-calibrated exposure, ADC offset, and analog gain:
-* `+0x00, +0x02, +0x04` (`u16_le[3]`): `FirmWare IT_Set[R, G, B]`
-* `+0x06, +0x07, +0x08` (`u8[3]`): `FirmWare ADC_Set[R, G, B]`
-* `+0x0C, +0x0D, +0x0E` (`u8[3]`): `FirmWare Gain_Set[R, G, B]`
-* `+0x26` (`u16_le`): `FirmWare IT_Set[IR]`
-* `+0x28` (`u8`): `FirmWare ADC_Set[IR]`
-* `+0x2A` (`u8`): `FirmWare Gain_Set[IR]`
-* `+0x3E` (`u16_le`): `FirmWare MinIT` (minimum integration time)
+#### `0xD7` — `READ_CALIBRATION_INFO` (103 Bytes IN, live-verified on DD6000 FW 1.16)
+Reads the scanner firmware's current/auto-calibrated exposure, ADC offset, light level, and analog gain:
+* `+60, +62, +64` (`0x3C`, `u16_le[3]`): `IT_Set[R, G, B]` (typically `4100` on DD6000)
+* `+66, +67, +68` (`0x42`, `u8[3]`): `ADC_Offset[R, G, B]`
+* `+72, +73, +74` (`0x48`, `u8[3]`): `Gain_Set[R, G, B]`
+* `+75` (`0x4B`, `u8`): `Light` (typically `0x05`)
+* `+98..+99` (`0x62`, `u16_le`): `IT_Set[IR]`
+* `+100` (`0x64`, `u8`): `ADC_Offset[IR]`
+* `+102` (`0x66`, `u8`): `Gain_Set[IR]`
+*(Note: Older static disassembly offsets `+0x00..+0x0E` in `DD6000.dll` are internal struct offsets after copying/remapping; the raw 103-byte wire payload from DD6000 FW 1.16 uses offsets `60..102` above.)*
 
 #### `0xDC` — `WRITE_GAIN_OFFSET_EXPOSURE` (29 Bytes or 53 Bytes OUT, `0x1000F940`, `0x1001A297`)
 * **Standard (29 B)**: `DC 00 00 00 1D 00`
@@ -353,23 +362,23 @@ The shading table is generated during calibration (`0x1001C630` dark calibration
 
 ---
 
-## 6. Complete End-to-End Scan Sequence (`0x1001D840` & `0x1001F300`)
+## 6. Complete End-to-End Scan Sequence (`0x1001D840`, `0x1001F300` & Live DD6000 FW 1.16)
 
 1. **Ready & Feeder Check**: `0xDD` (12 B IN) -> `0x00` (`TEST UNIT READY`).
-2. **Slide Positioning**: `0xF2` -> `0xD1` (`0x05` if advancing) -> `0xDD` -> `0x00`.
+2. **Slide Positioning**: `0xD1` (`action = 0x04` forward / `0x05` backward on DD6000) -> `0x00` (`TEST UNIT READY`) -> `0xDD`.
 3. **Configure Scan**:
-   * `0x0A` subcmd `0x0013` (per-channel R/G/B exposure)
-   * `0x0A` subcmd `0x0014` (per-channel R/G/B highlight/shadow)
-   * `0x0A` subcmd `0x0095` + `500 ms` + `0x08` (128 B IN)
-   * `0x0A` subcmd `0x0012` (**Set Scan Frame** `x0, y0, x1, y1` in optical pixels)
-   * `0x0A` subcmd `0x0017` (Set Scan Option = `1`)
-   * `0x15` (**MODE SELECT**: DPI, `0x80` RGB / `0x90` RGBI, `0x04` 8-bit / `0x20` 16-bit, `0x04` line-indexed)
-   * `0x00` (`TEST UNIT READY`)
-   * `0xD1` (`action = 0x10`, focus position) -> `0x00` (`TEST UNIT READY`)
-4. **Start Hardware Scan**: `0x1B` (`1B 00 00 00 01 00`).
-5. **Calibration Phase**: Read/apply dark + white calibration (`0xD7` -> `0xDC` -> `0x08` calibration lines -> build Q4.12 shading table; optionally `0xEB`).
-6. **Read Exact Dimensions**: `0x0F` (`GET_PARAM`, 18 B IN) -> `width_px`, `height_lines`, `bytes_per_line`, `filter_offset1`, `filter_offset2`.
-7. **Stream Image Data**: Loop `0x08` (`READ`) requesting batches of channel-lines (retry with `1 ms` sleep on `BUSY` `0x08`), demux `"RR"`/`"GG"`/`"BB"`/`"II"` tags, apply Q4.12 shading, and align via CCD ring buffer until `height_lines` aligned rows are complete.
+   * `0x0A` subcmd `0x0013` (per-channel R/G/B exposure = `100`)
+   * `0x0A` subcmd `0x0014` (per-channel R/G/B highlight = `0x64`, shadow = `0x00`)
+   * `0x0A` subcmd `0x0095` + `500 ms` + `0x08` (128 B IN -> parse shading `widthPx`, `nLines`)
+   * `0x0A` subcmd `0x0012` (**Set Scan Frame** `x0, y0, x1, y1` in optical pixels, e.g. `(0,0) -> (7250,7250)` for full square mount)
+   * `0x0A` subcmd `0x0017` (Set Scan Option = `1` normal, `2` multi-sample)
+   * `0xD7` -> `0xDC` (initial exposure/gain/ADC/light)
+   * `0x15` (**MODE SELECT**: DPI, `0x80` RGB / `0x90` RGBI, `0x04` 8-bit / `0x20` 16-bit, `0x04` line-indexed, byte `[9] |= 0x08` to skip calibration)
+   * `0xD1` (`action = 0x10`, `param = 1` `SLIDE_INIT`) -> `0x00` (`TEST UNIT READY`)
+4. **Start Hardware Scan**: `0x1B` (`1B 00 00 00 01 00`). Retry on `02/04/01`; if `06/82/00` (`MUST_CALIBRATE`), force step 5.
+5. **Calibration Phase (if not skipped)**: `0xD7` -> `0xDC` -> read first 4 shading channel-lines via `0x08` -> `0x00` (`TEST UNIT READY`) -> read remaining `(nLines * 4 - 4)` lines -> build Q4.12 white shading table (7383 px).
+6. **CCD Mask & Exact Dimensions**: `0x18` (`READ_CCD_MASK`, `7383` B IN) to subsample shading table for current DPI -> `0x0F` (`GET_PARAM`, 18 B IN) -> `width_px`, `height_lines`, `bytes_per_channel_line` (`+2` on wire).
+7. **Stream Image Data**: Loop `0x08` (`READ`) requesting batches of channel-lines (retry with `1 ms` sleep on `BUSY` `0x08`), demux `"RR"`/`"GG"`/`"BB"`/`"II"` tags into unbounded per-channel queues (since `RR` leads `BB` by up to 9 lines at 2500 DPI and ~20 lines at 5000 DPI), apply Q4.12 shading, and emit aligned rows until `height_lines` are complete.
 8. **Finish**: `0x1B` (`1B 00 00 00 00 00`) to stop/park.
 
 ---

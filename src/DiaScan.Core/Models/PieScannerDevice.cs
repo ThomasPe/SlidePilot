@@ -130,6 +130,14 @@ public sealed class PieScannerDevice : IDisposable
         finally { _busLock.Release(); }
     }
 
+    /// <summary>Read-only query of the 128-byte 0x0A/0x95 hardware/shading descriptor block (no motor movement).</summary>
+    public async Task<byte[]> ReadHardwareParamBlockAsync(CancellationToken ct = default)
+    {
+        await _busLock.WaitAsync(ct);
+        try { return await Task.Run(() => _scsi.ReadHardwareParamBlock95(ct), ct); }
+        finally { _busLock.Release(); }
+    }
+
     // Verified on real Reflecta DigitDia 6000 (FW 1.16): 0x04 moves magazine forward (in), 0x05 backward (out).
     public Task<ScannerStatus> NextSlideAsync(ushort count = 1, CancellationToken ct = default) =>
         RunSlideTransportAsync(action: 0x04, param: count, "FilmNext", ct);

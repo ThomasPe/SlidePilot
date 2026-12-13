@@ -6,8 +6,10 @@ Bei Stau oder Fehler pausiert die App, alarmiert sofort (Desktop-Ton/Tray, `ntfy
 | Dokument | Inhalt |
 | --- | --- |
 | [`docs/ROADMAP.md`](docs/ROADMAP.md) | Stand je Feature, Phase-0-Messwerte, geplante Features |
+| [`docs/PROTOCOL.md`](docs/PROTOCOL.md) | Live-verifiziertes USB/SCSI-Protokoll des DigitDia 6000 & der PIE-Familie |
+| [`docs/ADDING_A_SCANNER.md`](docs/ADDING_A_SCANNER.md) | Anleitung für Mitwirkende: Unterstützung für DigitDia 4000/5000/7000/8000 & PowerSlide beisteuern |
 | [`docs/KONZEPT.md`](docs/KONZEPT.md) | Hintergrundkonzept: Arbeitsablauf, Fehlerbehandlung, Kalibrierung, Bildverarbeitung |
-| [`docs/PROTOCOL.md`](docs/PROTOCOL.md) | Live-verifiziertes USB/SCSI-Protokoll des DigitDia 6000 |
+| [`LICENSE`](LICENSE) | MIT-Lizenz |
 
 Der ursprüngliche Machbarkeitsnachweis liegt unverändert unter [`poc/`](poc/).
 
@@ -67,6 +69,7 @@ Umgebungsvariablen: `DIASCAN_DATA` (Datenordner), `DIASCAN_SETTINGS` (Einstellun
 Sowohl `diascan` (CLI) als auch `diascan-mcp` (MCP-Server über stdio) sprechen mit der lokalen HTTP-Schnittstelle der laufenden App:
 
 ```text
+diascan probe                 # rein lesender USB-Dump für neue Scanner-Modelle
 diascan status
 diascan batch "Magazin 01" 50 --dpi 2500
 diascan magazines
