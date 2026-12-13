@@ -310,6 +310,25 @@ public class EngineTests
         env.Engine.Stop();
         await env.WaitIdleAsync();
     }
+
+    [Fact]
+    public async Task StopAfterConsecutiveEmpty_EndsMagazineEarlyWithoutLastFrame()
+    {
+        using var env = new TestEnv();
+        env.Options.TrustLastFrame = false;
+        env.Options.StopAfterConsecutiveEmpty = 2;
+        env.Sim.EmptyAt.Add(3);
+        env.Sim.EmptyAt.Add(4);
+        var (order, mag) = env.NewMagazine(capacity: 8);
+
+        env.Engine.StartMagazine(order.Id, mag.Number);
+        await env.WaitIdleAsync();
+
+        Assert.Equal(2, mag.ActualCount);
+        Assert.Equal(2, mag.ScannedCount);
+        Assert.Equal(2, mag.EmptyCount);
+        Assert.Equal(MagazineState.NeedsReview, mag.State);
+    }
 }
 
 public class StorageTests
@@ -351,5 +370,18 @@ public class StorageTests
         foreach (double d in new[] { 100.0, 120.0, 500.0 }) stats.Add("a", d);
         Assert.Equal(120.0, stats.Median("a")!.Value);
         Assert.Equal(120.0, new DurationStats(Path.Combine(env.Root, "z.json")).Median("a")!.Value);
+    }
+
+    [Fact]
+    public void BatchGroup_ReusesContainerAndAutoNumbersMagazines()
+    {
+        using var env = new TestEnv();
+        var o1 = env.Store.GetOrCreateBatchGroup(null, new ScanSettings { Dpi = 2500 });
+        Assert.Equal("Magazin 01", env.Store.SuggestNextMagazineName());
+        env.Store.AddMagazine(o1, "Magazin 01", 50);
+
+        var o2 = env.Store.GetOrCreateBatchGroup("Stapel", new ScanSettings { Dpi = 2500 });
+        Assert.Equal(o1.Id, o2.Id);
+        Assert.Equal("Magazin 02", env.Store.SuggestNextMagazineName());
     }
 }

@@ -4,6 +4,7 @@
     <Project Path="src/DiaScan.Cli/DiaScan.Cli.csproj" />
     <Project Path="src/DiaScan.Core/DiaScan.Core.csproj" />
     <Project Path="src/DiaScan.Engine/DiaScan.Engine.csproj" />
+    <Project Path="src/DiaScan.Mcp/DiaScan.Mcp.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/DiaScan.Tests/DiaScan.Tests.csproj" />

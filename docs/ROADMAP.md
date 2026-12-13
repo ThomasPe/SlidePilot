@@ -38,7 +38,7 @@ Am echten **Reflecta DigitDia 6000 (FW 1.16, ModelId `0x003A`)** gemessen am 10.
 | Kalibrierung nach Anlass statt nach Zeit | gebaut | |
 | Fertig-Uhrzeit aus gemessenen Zeiten | gebaut | Kalibrierzeit wird nicht getrennt eingerechnet |
 | Scan-Einstellungen immer sichtbar, Änderung gilt ab dem nächsten Dia | gebaut | |
-| Benachrichtigungen | teilweise | Webhook gebaut. Windows-Benachrichtigung und Ton fehlen |
+| Benachrichtigungen | **gebaut** | Windows-Tray-Benachrichtigung + Alarmton + Taskbar-Blinken + Handy-Push (`ntfy.sh`) + JSON-Webhook inkl. Stau-Erinnerung |
 | Statusboard `/status` und Status als JSON | gebaut | |
 | Magic Touch (Staubkorrektur über Infrarot) | teilweise | Einfaches Verfahren gebaut. Vergleich mit CyberView X fehlt. Stärke gilt pro Auftrag, nicht pro Magazin |
 | Auto Exposure, Auto Contrast, Auto Balance | gebaut & geprüft | Mit IT8-Sensor-Neutralbalance (`E140430`), Schwarzpunkt und sRGB-Kurve gegen CyberView X (`image0002.jpg`) abgeglichen |
@@ -49,8 +49,8 @@ Am echten **Reflecta DigitDia 6000 (FW 1.16, ModelId `0x003A`)** gemessen am 10.
 | Kontrollansicht | teilweise | Raster, Drehen, Nachscannen, Leer markieren gebaut. Vorher/Nachher der Staubkorrektur und Vergleich mit dem Referenzsatz fehlen |
 | Geräte-Panel (vor, zurück, anfahren, neu laden, kalibrieren) | gebaut | |
 | Kommandozeile `diascan` | gebaut | |
-| Blazor-Oberfläche | teilweise | Alle Ansichten gebaut, Klicks nie getestet. Eigenes CSS statt Fluent-Komponenten |
-| Eigenes Fenster | teilweise | Edge im App-Modus statt eingebettetem Fenster |
+| Oberfläche (WPF .NET 10 Fluent) | **gebaut** | Schlanke native Batch-UI (~40 MB RAM statt Blazor/Edge): Quick-Start, Live-Scan, Kontrolle, Protokoll, Geräte-Leiste, Einstellungen (speichert erst beim Klick) |
+| Eigenes Fenster & Betriebssicherheit | **gebaut** | Nativ in WPF inkl. System-Tray & `SleepGuard` (verhindert Windows-Ruhezustand während laufender Magazine) |
 | Scan-Profile | teilweise | Eine Voreinstellung für neue Aufträge, keine benannten Profile |
 | Rohdaten nach Frist automatisch löschen | offen | Frist ist noch nicht entschieden |
 | Simulator mit auslösbaren Fehlern | gebaut | Stau, Lesefehler, leeres Fach, dunkles Dia |
@@ -67,7 +67,7 @@ Am echten **Reflecta DigitDia 6000 (FW 1.16, ModelId `0x003A`)** gemessen am 10.
 | ZIP pro Magazin | offen | |
 | Automatisches Löschen im Speicher | ausgegliedert | Entfällt mit Kundenportal/Azure |
 | Export auf Datenträger | offen | |
-| MCP-Server | offen | Die HTTP-Schnittstelle der App deckt die Befehle bereits ab |
+| MCP-Server (`diascan-mcp`) | **gebaut** | Stdio-MCP-Server (JSON-RPC 2.0, 0 NuGet-Abhängigkeiten) gegen die lokale API inkl. Live-Status, Batch-Start, Pause/Resume, Gerätebefehle und Dia-Vorschaubildern |
 
 ## Phase 2: Bildverbesserung
 
@@ -103,9 +103,8 @@ Am echten **Reflecta DigitDia 6000 (FW 1.16, ModelId `0x003A`)** gemessen am 10.
 
 ## Bekannte Schwächen im Code
 
-- Die Einstellungsseite ändert Werte sofort, nicht erst beim Speichern.
-- Die Oberfläche liest dieselben Auftragsdaten, die der Scan gerade fortschreibt, und kann kurz einen veralteten Stand zeigen.
-- ~~Die Tests liefen bisher nur über den eingebauten Ersatz-Runner~~ → **geklärt:** `dotnet test` mit xunit läuft sauber (30/30 grün).
+- ~~Die Einstellungsseite ändert Werte sofort, nicht erst beim Speichern.~~ → **behoben** im WPF-Einstellungsdialog.
+- ~~Die Tests liefen bisher nur über den eingebauten Ersatz-Runner~~ → **geklärt:** `dotnet test` mit xunit läuft sauber.
 - Magic Touch (Staubkorrektur) noch an sichtbar staubigen/verkratzten Dias sowie hellem Tageslichtmotiv gegenprüfen.
 
 Die Bildschirmentwürfe für Scan- und Auftragsansicht liegen nicht im Repository. Die gebaute Oberfläche folgt ihnen.

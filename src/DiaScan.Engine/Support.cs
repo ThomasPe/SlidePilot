@@ -15,6 +15,9 @@ public sealed class EngineOptions
     /// </summary>
     public bool VerifyPosition { get; set; } = true;
 
+    /// <summary>End a magazine early when this many consecutive slots are empty (0 = off). Useful on DD6000 where LastFrame is never set.</summary>
+    public int StopAfterConsecutiveEmpty { get; set; }
+
     /// <summary>A pause at least this long triggers a fresh calibration. Shorter pauses (a jam) do not.</summary>
     public int RecalibrateAfterPauseMinutes { get; set; } = 30;
 
@@ -27,8 +30,17 @@ public sealed class EngineOptions
     public int PreviewSide { get; set; } = 1400;
     public int ThumbSide { get; set; } = 320;
 
-    /// <summary>Called for every event, e.g. by Home Assistant. Empty: no webhook.</summary>
+    /// <summary>Called for every event as JSON POST, e.g. by Home Assistant. Empty: no webhook.</summary>
     public string? WebhookUrl { get; set; }
+
+    /// <summary>ntfy.sh (or self-hosted ntfy) topic URL for instant phone alerts, e.g. https://ntfy.sh/diascan-mein-thema.</summary>
+    public string? NtfyUrl { get; set; }
+
+    /// <summary>Show desktop tray notifications on pause/error/done.</summary>
+    public bool DesktopAlerts { get; set; } = true;
+
+    /// <summary>Play an audible alert on the scan PC when manual intervention is needed or a magazine finishes.</summary>
+    public bool DesktopSound { get; set; } = true;
 
     public DevelopOptions Develop { get; set; } = new();
 }
@@ -44,6 +56,61 @@ public interface INotifier
 public sealed class NullNotifier : INotifier
 {
     public Task NotifyAsync(EngineNotification notification, CancellationToken ct) => Task.CompletedTask;
+}
+
+/// <summary>Fans out every notification to multiple sinks (e.g. desktop alert + ntfy + webhook) without letting one failure block the others.</summary>
+public sealed class CompositeNotifier(params INotifier[] notifiers) : INotifier
+{
+    public async Task NotifyAsync(EngineNotification notification, CancellationToken ct)
+    {
+        foreach (var n in notifiers)
+        {
+            try
+            {
+                await n.NotifyAsync(notification, ct);
+            }
+            catch (Exception)
+            {
+                // Individual notifiers log their own errors; never disrupt scanning.
+            }
+        }
+    }
+}
+
+/// <summary>Posts plain-text push alerts to an ntfy topic URL (https://ntfy.sh/...) with priority and tags for urgent faults.</summary>
+public sealed class NtfyNotifier(HttpClient http, EngineOptions options, EngineLog log) : INotifier
+{
+    public async Task NotifyAsync(EngineNotification notification, CancellationToken ct)
+    {
+        string? url = options.NtfyUrl;
+        if (string.IsNullOrWhiteSpace(url)) return;
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(TimeSpan.FromSeconds(10));
+            bool urgent = notification.Event is "pausiert" or "pausiert_erinnerung" or "fehler";
+            string title = notification.Event switch
+            {
+                "magazin_fertig" => $"DiaScan fertig: {notification.Magazine ?? "Magazin"}",
+                "pausiert_erinnerung" => $"DiaScan wartet: Eingriff noetig ({notification.Magazine})",
+                "pausiert" => $"DiaScan pausiert: Eingriff noetig ({notification.Magazine})",
+                _ => $"DiaScan Fehler ({notification.Magazine ?? "Scanner"})"
+            };
+            using var req = new HttpRequestMessage(HttpMethod.Post, url)
+            {
+                Content = new StringContent(notification.Message, System.Text.Encoding.UTF8, "text/plain")
+            };
+            req.Headers.TryAddWithoutValidation("Title", title);
+            req.Headers.TryAddWithoutValidation("Priority", urgent ? "urgent" : "default");
+            req.Headers.TryAddWithoutValidation("Tags", urgent ? "rotating_light,warning" : "white_check_mark");
+            using var response = await http.SendAsync(req, cts.Token);
+            if (!response.IsSuccessStatusCode) log.Add($"ntfy antwortet mit {(int)response.StatusCode}.");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or InvalidOperationException or UriFormatException)
+        {
+            log.Add($"ntfy fehlgeschlagen: {ex.Message}");
+        }
+    }
 }
 
 /// <summary>Posts every notification as JSON to a configurable address.</summary>

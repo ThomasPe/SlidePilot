@@ -110,6 +110,42 @@ public sealed class OrderStore
         lock (_gate) return _orders.FirstOrDefault(o => o.Id == id);
     }
 
+    /// <summary>
+    /// Returns the existing batch container for <paramref name="groupName"/> (default: "Stapel") or creates it.
+    /// Keeps the batch-first workflow free of customer/order bureaucracy while preserving the full journal format.
+    /// </summary>
+    public Order GetOrCreateBatchGroup(string? groupName, ScanSettings defaults)
+    {
+        string name = string.IsNullOrWhiteSpace(groupName) ? "Stapel" : groupName.Trim();
+        lock (_gate)
+        {
+            var existing = _orders
+                .OrderByDescending(o => o.CreatedAt)
+                .FirstOrDefault(o => string.Equals(o.Customer, name, StringComparison.OrdinalIgnoreCase));
+            if (existing is not null) return existing;
+        }
+        return Create(name, defaults);
+    }
+
+    /// <summary>Suggests the next unused magazine name like "Magazin 01", "Magazin 02", ...</summary>
+    public string SuggestNextMagazineName(string? groupName = null)
+    {
+        string name = string.IsNullOrWhiteSpace(groupName) ? "Stapel" : groupName.Trim();
+        lock (_gate)
+        {
+            var existing = _orders
+                .OrderByDescending(o => o.CreatedAt)
+                .FirstOrDefault(o => string.Equals(o.Customer, name, StringComparison.OrdinalIgnoreCase));
+            int next = existing is null ? 1 : existing.Magazines.Count + 1;
+            while (existing is not null && existing.Magazines.Any(m =>
+                       string.Equals(Naming.Sanitize(m.Name), $"Magazin {next:D2}", StringComparison.OrdinalIgnoreCase)))
+            {
+                next++;
+            }
+            return $"Magazin {next:D2}";
+        }
+    }
+
     public Order Create(string customer, ScanSettings settings, DateTimeOffset? now = null)
     {
         if (string.IsNullOrWhiteSpace(customer)) throw new ArgumentException("Kundenname fehlt.");

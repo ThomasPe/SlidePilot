@@ -400,6 +400,7 @@ public sealed class ScanEngine : IDisposable
         _assumedPosition = null;
         var durations = new List<double>();
         int pos = start;
+        int consecutiveEmpty = 0;
 
         while (pos <= mag.EffectiveCount)
         {
@@ -514,6 +515,21 @@ public sealed class ScanEngine : IDisposable
             }
             _store.Save(order);
             RaiseChanged();
+
+            if (rec.State == SlideState.Empty)
+            {
+                consecutiveEmpty++;
+                if (_options.StopAfterConsecutiveEmpty > 0 && consecutiveEmpty >= _options.StopAfterConsecutiveEmpty && pos < mag.Capacity)
+                {
+                    mag.ActualCount = Math.Max(0, pos - consecutiveEmpty);
+                    _log.Add($"{consecutiveEmpty} leere Fächer in Folge ab Fach {mag.ActualCount + 1} – Magazin bei {mag.ActualCount} beendet.");
+                    break;
+                }
+            }
+            else
+            {
+                consecutiveEmpty = 0;
+            }
 
             if (_options.TrustLastFrame && lastFrame && pos < mag.Capacity)
             {

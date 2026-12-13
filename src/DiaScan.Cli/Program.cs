@@ -7,22 +7,21 @@ using System.Text.Json;
 const string Help = """
     diascan – Kommandozeile für die laufende DiaScan-App
 
-      diascan status                         Zustand des Scanners und des laufenden Magazins
-      diascan watch                          Zustand alle 2 s, endet bei Pause oder Ende (Exit-Code 2 bei Pause)
-      diascan orders                         Alle Aufträge
-      diascan order new <Kunde> [--dpi N]    Auftrag anlegen
-      diascan order show <Auftrag>           Magazine eines Auftrags
-      diascan magazine add <Auftrag> <Name> <Größe>
-      diascan start <Auftrag> <Magazin-Nr>   Magazin starten oder fortsetzen
+      diascan status                                  Zustand des Scanners und des laufenden Magazins
+      diascan watch                                   Zustand alle 2 s, endet bei Pause oder Ende (Exit-Code 2 bei Pause)
+      diascan batch <Name> <Größe> [--dpi N]          Neues Magazin anlegen und direkt starten
+      diascan magazines                               Alle Magazine mit Stand und Ordnerpfad
       diascan pause | stop
-      diascan resume [--skip]                Fortsetzen; --skip überspringt das aktuelle Fach
-      diascan rescan <Auftrag> <Magazin-Nr> <Fach>
+      diascan resume [--skip]                         Fortsetzen; --skip überspringt das aktuelle Fach
       diascan device connect|next|prev|reload|calibrate
       diascan device goto <Fach>
       diascan log [Zeilen]
-      diascan sim stau|lesefehler|leer|dunkel <Fach>   (nur Simulator)
+      diascan sim stau|lesefehler|leer|dunkel <Fach>  (nur Simulator)
 
-    <Auftrag> ist die Auftrags-ID oder der eindeutige Kundenname.
+    Erweitert (Stapel/Gruppen):
+      diascan orders | order new <Name> [--dpi N] | order show <ID>
+      diascan magazine add <ID> <Name> <Größe> | start <ID> <Nr> | rescan <ID> <Nr> <Fach>
+
     Optionen: --url http://localhost:8080 (oder Umgebungsvariable DIASCAN_URL), --json
     """;
 
@@ -59,6 +58,32 @@ try
                 if (state == "Idle") return 0;
                 await Task.Delay(2000);
             }
+
+        case "batch":
+        {
+            string name = Need(1, "Magazinname");
+            int cap = int.Parse(Need(2, "Größe"));
+            var started = await Post("api/batch/start", new
+            {
+                name,
+                capacity = cap,
+                dpi = dpi is null ? (int?)null : int.Parse(dpi)
+            });
+            if (json) return Raw(started);
+            Console.WriteLine($"Gestartet: {Str(started, "name")} ({cap} Fächer) → {Str(started, "folder")}");
+            return 0;
+        }
+
+        case "magazines":
+        {
+            var mags = await Get("api/magazines");
+            if (json) return Raw(mags);
+            foreach (var m in mags.EnumerateArray())
+            {
+                Console.WriteLine($"{Str(m, "orderId")}/{m.GetProperty("number").GetInt32():D2}  {Str(m, "name"),-22} {m.GetProperty("scanned").GetInt32(),3}/{m.GetProperty("effectiveCount").GetInt32(),-3}  {State(Str(m, "state")),-14}  {m.GetProperty("dpi").GetInt32()} dpi  {Str(m, "folder")}");
+            }
+            return 0;
+        }
 
         case "orders":
         {

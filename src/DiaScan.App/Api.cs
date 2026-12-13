@@ -1,4 +1,7 @@
+using System.IO;
 using DiaScan.Engine;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
 
 namespace DiaScan.App;
 
@@ -11,7 +14,19 @@ public sealed record StatusDto(
 public sealed record NewOrderRequest(string Customer, int? Dpi);
 public sealed record NewMagazineRequest(string Name, int Capacity);
 
-/// <summary>Local HTTP interface for the CLI, scripts and the status board.</summary>
+public sealed record StartBatchRequest(
+    string? Name,
+    int Capacity,
+    string? Group = null,
+    int? Dpi = null,
+    string? Dust = null,
+    bool? AutoExposure = null,
+    bool? AutoContrast = null,
+    bool? AutoBalance = null,
+    bool? AutoCrop = null,
+    bool? KeepRaw = null);
+
+/// <summary>Local HTTP interface for the CLI, MCP server, scripts and the LAN status board.</summary>
 public static class Api
 {
     /// <summary>Required on every POST to /api.</summary>
@@ -35,6 +50,7 @@ public static class Api
 
     public static void Map(WebApplication app)
     {
+        app.MapGet("/", () => Results.Redirect("/status"));
         app.MapGet("/status", () => Results.Content(Statusboard.Html, "text/html; charset=utf-8"));
         app.MapGet("/api/status", (ScanEngine engine, OrderStore store) => BuildStatus(engine, store));
         app.MapGet("/api/status/bild", (ScanEngine engine, OrderStore store) =>
@@ -47,9 +63,61 @@ public static class Api
             return File.Exists(path) ? Results.File(path, "image/jpeg") : Results.NotFound();
         });
 
+        // Batch-first endpoints (for CLI, MCP, scripts)
+        app.MapGet("/api/magazines", (OrderStore store) =>
+            store.Orders.SelectMany(o => o.Magazines.OrderByDescending(m => m.Number).Select(m => new
+            {
+                OrderId = o.Id,
+                Group = o.Customer,
+                m.Number,
+                m.Name,
+                m.Capacity,
+                EffectiveCount = m.EffectiveCount,
+                State = m.State.ToString(),
+                Scanned = m.ScannedCount,
+                Empty = m.EmptyCount,
+                Failed = m.FailedCount,
+                Dpi = o.Settings.Dpi,
+                Dust = o.Settings.Dust.ToString(),
+                Folder = store.MagazineDir(o, m),
+                m.StartedAt,
+                m.FinishedAt
+            })));
+
+        app.MapPost("/api/batch/start", (StartBatchRequest req, OrderStore store, AppSettingsStore settingsStore, ScanEngine engine) => Try(() =>
+        {
+            string group = string.IsNullOrWhiteSpace(req.Group) ? settingsStore.Current.DefaultBatchGroup : req.Group.Trim();
+            var scanSettings = settingsStore.Current.Defaults.Clone();
+            if (req.Dpi is not null) scanSettings.Dpi = ValidDpi(req.Dpi.Value);
+            if (!string.IsNullOrWhiteSpace(req.Dust) && Enum.TryParse<DustLevel>(req.Dust, true, out var d)) scanSettings.Dust = d;
+            if (req.AutoExposure is not null) scanSettings.AutoExposure = req.AutoExposure.Value;
+            if (req.AutoContrast is not null) scanSettings.AutoContrast = req.AutoContrast.Value;
+            if (req.AutoBalance is not null) scanSettings.AutoBalance = req.AutoBalance.Value;
+            if (req.AutoCrop is not null) scanSettings.AutoCrop = req.AutoCrop.Value;
+            if (req.KeepRaw is not null) scanSettings.KeepRaw = req.KeepRaw.Value;
+
+            var order = store.GetOrCreateBatchGroup(group, scanSettings);
+            order.Settings = scanSettings;
+            store.Save(order);
+
+            string magName = string.IsNullOrWhiteSpace(req.Name) ? store.SuggestNextMagazineName(group) : req.Name.Trim();
+            int cap = req.Capacity > 0 ? req.Capacity : 50;
+            var mag = store.AddMagazine(order, magName, cap);
+            engine.StartMagazine(order.Id, mag.Number);
+            return new
+            {
+                OrderId = order.Id,
+                Group = order.Customer,
+                mag.Number,
+                mag.Name,
+                mag.Capacity,
+                Folder = store.MagazineDir(order, mag)
+            };
+        }));
+
         app.MapGet("/api/orders", (OrderStore store) => store.Orders.Select(Summary));
         app.MapGet("/api/orders/{id}", (string id, OrderStore store) =>
-            store.Find(id) is { } o ? Results.Ok(o) : Results.NotFound(new { error = "Auftrag nicht gefunden." }));
+            store.Find(id) is { } o ? Results.Ok(o) : Results.NotFound(new { error = "Stapel nicht gefunden." }));
         app.MapPost("/api/orders", (NewOrderRequest req, OrderStore store, AppSettingsStore settings) => Try(() =>
         {
             var s = settings.Current.Defaults.Clone();
@@ -58,7 +126,7 @@ public static class Api
         }));
         app.MapPost("/api/orders/{id}/magazines", (string id, NewMagazineRequest req, OrderStore store) => Try(() =>
         {
-            var order = store.Find(id) ?? throw new ArgumentException("Auftrag nicht gefunden.");
+            var order = store.Find(id) ?? throw new ArgumentException("Stapel nicht gefunden.");
             var mag = store.AddMagazine(order, req.Name, req.Capacity);
             return new { mag.Number, mag.Name, mag.Capacity };
         }));
@@ -67,10 +135,50 @@ public static class Api
             engine.StartMagazine(id, number);
             return new { ok = true };
         }));
+        app.MapGet("/api/orders/{id}/magazines/{number:int}/slides", (string id, int number, OrderStore store) =>
+        {
+            var order = store.Find(id);
+            var mag = order?.Magazine(number);
+            if (order is null || mag is null) return Results.NotFound(new { error = "Magazin nicht gefunden." });
+            return Results.Ok(mag.Slides.Select(sl => new
+            {
+                sl.Position,
+                State = sl.State.ToString(),
+                sl.Rotation,
+                sl.Flags,
+                sl.Error,
+                sl.HasRaw,
+                sl.HasInfrared,
+                sl.DurationSeconds,
+                JpegExists = File.Exists(store.JpegPath(order, mag, sl.Position))
+            }));
+        });
         app.MapPost("/api/orders/{id}/magazines/{number:int}/slides/{position:int}/rescan",
+            (string id, int number, int position, bool? keepIfEmpty, ScanEngine engine) => TryAsync(async () =>
+            {
+                await engine.RescanAsync(id, number, position, keepIfEmpty ?? false);
+                return new { ok = true };
+            }));
+        app.MapPost("/api/orders/{id}/magazines/{number:int}/slides/{position:int}/rotate",
+            (string id, int number, int position, int? delta, OrderStore store, ScanEngine engine) => TryAsync(async () =>
+            {
+                var order = store.Find(id) ?? throw new ArgumentException("Stapel nicht gefunden.");
+                var mag = order.Magazine(number) ?? throw new ArgumentException("Magazin nicht gefunden.");
+                var rec = mag.Slide(position);
+                int next = ((rec.Rotation + (delta ?? 90)) % 360 + 360) % 360;
+                await engine.RedevelopAsync(id, number, position, next);
+                return new { ok = true, rotation = next };
+            }));
+        app.MapPost("/api/orders/{id}/magazines/{number:int}/slides/{position:int}/empty",
+            (string id, int number, int position, ScanEngine engine) => Try(() =>
+            {
+                engine.MarkEmpty(id, number, position);
+                return new { ok = true };
+            }));
+        app.MapPost("/api/orders/{id}/magazines/{number:int}/slides/{position:int}/redevelop",
             (string id, int number, int position, ScanEngine engine) => TryAsync(async () =>
             {
-                await engine.RescanAsync(id, number, position, keepIfEmpty: false);
+                await engine.RedevelopAsync(id, number, position);
                 return new { ok = true };
             }));
 
@@ -213,7 +321,7 @@ public static class Statusboard
         <div class="bar"><div id="bar"></div></div><span class="muted" id="counts"></span></div>
         <div class="row"><div class="card"><span class="muted">Magazin fertig um</span><div class="big" id="finish">–</div><span class="muted" id="left"></span></div></div>
         <div class="card"><span class="muted">Letztes Dia</span><img id="img" alt="Zuletzt gescanntes Dia"></div>
-        <div class="card"><span class="muted">Auftrag</span><span id="order">–</span><span class="muted" id="device"></span></div>
+        <div class="card"><span class="muted">Scanner</span><span id="device">–</span></div>
         </main>
         <script>
         const $ = id => document.getElementById(id);
@@ -222,12 +330,12 @@ public static class Statusboard
           try {
             const s = await (await fetch("/api/status", {cache: "no-store"})).json();
             const run = s.state === "Scanning", pause = s.state === "Paused";
-            $("badge").textContent = run ? "läuft" : pause ? "pausiert" : "bereit";
+            $("badge").textContent = run ? "läuft" : pause ? "PAUSIERT – Eingriff nötig" : "bereit";
             $("badge").className = "badge" + (run ? " run" : pause ? " pause" : "");
             $("alert").hidden = !(pause && s.message);
             $("alert").textContent = s.message || "";
             const active = run || pause;
-            $("where").textContent = active ? `${s.customer} · ${s.magazine}` : "Kein Magazin aktiv";
+            $("where").textContent = active ? `${s.magazine}` : "Kein Magazin aktiv";
             $("pos").textContent = active ? s.position : "–";
             $("cap").textContent = active ? `von ${s.capacity}` : "";
             const done = s.scanned + s.empty;
@@ -235,8 +343,7 @@ public static class Statusboard
             $("counts").textContent = active ? `${s.scanned} Dias gesichert · ${s.empty} leer` : "";
             $("finish").textContent = s.finishAt ? new Date(s.finishAt).toLocaleTimeString("de-DE", {hour: "2-digit", minute: "2-digit"}) : "–";
             $("left").textContent = s.remainingMinutes != null ? `noch ${s.remainingMinutes} min` : pause ? "Schätzung läuft nach dem Fortsetzen weiter" : "";
-            $("order").textContent = s.customer ? `${s.customer}: ${s.orderDone} von ${s.orderTotal} Fächern` : "–";
-            $("device").textContent = (s.deviceConnected ? "Scanner verbunden: " : "Scanner: ") + s.device;
+            $("device").textContent = (s.deviceConnected ? "Verbunden: " : "Nicht verbunden: ") + s.device;
             const key = `${s.orderId}/${s.magazineNumber}/${s.lastPosition}`;
             if (s.lastPosition && key !== lastImg) { lastImg = key; $("img").src = "/api/status/bild?" + encodeURIComponent(key); $("img").style.display = "block"; }
           } catch { $("badge").textContent = "keine Verbindung"; $("badge").className = "badge pause"; }
