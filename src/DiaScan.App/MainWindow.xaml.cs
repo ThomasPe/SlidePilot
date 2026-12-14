@@ -91,6 +91,7 @@ public partial class MainWindow : Window
         var d = _settingsStore.Current.Defaults;
         SelectComboByTag(DpiCombo, d.Dpi.ToString());
         SelectComboByTag(DustCombo, d.Dust.ToString());
+        JpegQualityBox.Text = Math.Clamp(d.JpegQuality, 1, 100).ToString();
         ChkAutoExp.IsChecked = d.AutoExposure;
         ChkAutoContrast.IsChecked = d.AutoContrast;
         ChkAutoBalance.IsChecked = d.AutoBalance;
@@ -502,6 +503,7 @@ public partial class MainWindow : Window
         var win = new SettingsWindow(_settingsStore, _notifier) { Owner = this };
         if (win.ShowDialog() == true)
         {
+            JpegQualityBox.Text = Math.Clamp(_settingsStore.Current.Defaults.JpegQuality, 1, 100).ToString();
             UpdateFooter();
             SuggestNextName();
         }
@@ -524,6 +526,8 @@ public partial class MainWindow : Window
     {
         int dpi = int.Parse(((ComboBoxItem)DpiCombo.SelectedItem).Tag.ToString()!);
         var dust = Enum.Parse<DustLevel>(((ComboBoxItem)DustCombo.SelectedItem).Tag.ToString()!);
+        if (!int.TryParse(JpegQualityBox.Text, out int q) || q is < 1 or > 100)
+            throw new ArgumentException("JPEG-Qualität muss zwischen 1 und 100 liegen.");
         return new ScanSettings
         {
             Dpi = dpi,
@@ -533,7 +537,7 @@ public partial class MainWindow : Window
             AutoBalance = ChkAutoBalance.IsChecked == true,
             AutoCrop = ChkAutoCrop.IsChecked == true,
             KeepRaw = ChkKeepRaw.IsChecked == true,
-            JpegQuality = _settingsStore.Current.Defaults.JpegQuality
+            JpegQuality = q
         };
     }
 

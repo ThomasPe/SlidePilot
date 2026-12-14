@@ -30,6 +30,7 @@ public partial class SettingsWindow : Window
         VerifyPositionBox.IsChecked = e.VerifyPosition;
         RecalBox.Text = e.RecalibrateAfterPauseMinutes.ToString();
         ConsecEmptyBox.Text = e.StopAfterConsecutiveEmpty.ToString();
+        JpegQualityDefaultBox.Text = Math.Clamp(s.Defaults.JpegQuality, 1, 100).ToString();
         MinFreeGbBox.Text = Math.Max(1, e.MinFreeBytes / (1L << 30)).ToString();
 
         DataRootBox.Text = s.DataRoot;
@@ -97,6 +98,7 @@ public partial class SettingsWindow : Window
         eng.VerifyPosition = VerifyPositionBox.IsChecked == true;
         if (int.TryParse(RecalBox.Text, out int rec) && rec >= 1) eng.RecalibrateAfterPauseMinutes = rec;
         if (int.TryParse(ConsecEmptyBox.Text, out int ce) && ce >= 0) eng.StopAfterConsecutiveEmpty = ce;
+        if (int.TryParse(JpegQualityDefaultBox.Text, out int jq) && jq is >= 1 and <= 100) s.Defaults.JpegQuality = jq;
         if (long.TryParse(MinFreeGbBox.Text, out long gb) && gb >= 1) eng.MinFreeBytes = gb << 30;
 
         if (!string.IsNullOrWhiteSpace(DataRootBox.Text)) s.DataRoot = DataRootBox.Text.Trim();

@@ -410,8 +410,9 @@ public sealed class PieScannerDevice : IDisposable
 
         progress?.Report(new ScanProgress(8, 100, "Applying initial exposure/gain (0xD7 -> 0xDC)..."));
         var initCal = _scsi.ReadCalibrationInfoD7(ct);
-        _log?.Invoke($"D7 CalInfo (init): IT=[{string.Join(",", initCal.IntegrationTime)}] Gain=[{string.Join(",", initCal.Gain)}] ADC=[{string.Join(",", initCal.AdcOffset)}] Light=0x{initCal.Light:X2}");
-        _scsi.WriteGainOffsetDc(initCal.BuildDcPayload(req.MultiExposure), ct);
+        byte insertState = req.InsertStateOverride ?? ComputeInsertState(req.Dpi, req.ColorMode == ScanColorMode.RgbInfrared);
+        _log?.Invoke($"D7 CalInfo (init): IT=[{string.Join(",", initCal.IntegrationTime)}] Gain=[{string.Join(",", initCal.Gain)}] ADC=[{string.Join(",", initCal.AdcOffset)}] Light=0x{initCal.Light:X2} InsertState={insertState}");
+        _scsi.WriteGainOffsetDc(initCal.BuildDcPayload(req.MultiExposure, insertState: insertState), ct);
         _scsi.WaitUnitReady(ct: ct);
 
         // Decide whether firmware should emit calibration lines after 0x1B (MODE SELECT[9] bit 3 == 0)
@@ -454,8 +455,8 @@ public sealed class PieScannerDevice : IDisposable
             if ((runHardwareCalLines || mustCalibrate) && calDesc.WidthPx > 0 && calDesc.LineCount > 0)
             {
                 var phase1Cal = _scsi.ReadCalibrationInfoD7(ct);
-                _log?.Invoke($"D7 CalInfo (phase1): IT=[{string.Join(",", phase1Cal.IntegrationTime)}] Gain=[{string.Join(",", phase1Cal.Gain)}] ADC=[{string.Join(",", phase1Cal.AdcOffset)}] Light=0x{phase1Cal.Light:X2}");
-                _scsi.WriteGainOffsetDc(phase1Cal.BuildDcPayload(req.MultiExposure), ct);
+                _log?.Invoke($"D7 CalInfo (phase1): IT=[{string.Join(",", phase1Cal.IntegrationTime)}] Gain=[{string.Join(",", phase1Cal.Gain)}] ADC=[{string.Join(",", phase1Cal.AdcOffset)}] Light=0x{phase1Cal.Light:X2} InsertState={insertState}");
+                _scsi.WriteGainOffsetDc(phase1Cal.BuildDcPayload(req.MultiExposure, insertState: insertState), ct);
                 RunHostShadingCalibration(calDesc, progress, ct);
                 _scsi.WaitUnitReady(ct: ct);
             }
@@ -484,7 +485,14 @@ public sealed class PieScannerDevice : IDisposable
             var image = new ScannedSlideImage(geom.WidthPx, geom.HeightLines, bits, req.Dpi, status.CurrentSlideIndex, hasIr);
 
             int totalChannelLines = geom.HeightLines * channels;
-            int maxLinesPerRead = Math.Clamp(Math.Max(channels, (GenesysScsiBridge.MaxBulkChunkBytes / Math.Max(1, wireBpl) / channels) * channels), channels, 240);
+            // Read ~1 MB per SCSI 0x08 READ (GenesysScsiBridge splits into <= 0xFFF0 bulk chunks automatically).
+            // Avoids 1-line reads at 5000 DPI that caused scanner buffer-full backtracking and slow scans.
+            const int targetReadBytes = 1024 * 1024;
+            int maxLinesPerRead = Math.Clamp(
+                Math.Max(channels, (targetReadBytes / Math.Max(1, wireBpl) / channels) * channels),
+                channels,
+                240);
+            _log?.Invoke($"Streaming {totalChannelLines} ch-lines in batches of {maxLinesPerRead} ({maxLinesPerRead * wireBpl / 1024} KB/READ)");
 
             byte[] readBuf = new byte[maxLinesPerRead * wireBpl];
             int remainingChannelLines = totalChannelLines;
@@ -619,6 +627,15 @@ public sealed class PieScannerDevice : IDisposable
     {
         byte masked = (byte)(inquiryCap64 & 0x06);
         return masked is 0x06 or 0x02 ? masked : (byte)0x00;
+    }
+
+    private static byte ComputeInsertState(ushort dpi, bool hasInfrared)
+    {
+        // Derived from DD6000.dll ScanStratagy (0x1001AC68..0x1001AC8A):
+        // adds CCD wait states at high DPI to match USB transfer speed and avoid stepper backtracking.
+        if (dpi >= 5000) return hasInfrared ? (byte)3 : (byte)2;
+        if (dpi >= 2500) return hasInfrared ? (byte)1 : (byte)0;
+        return 0;
     }
 
     public void Dispose()

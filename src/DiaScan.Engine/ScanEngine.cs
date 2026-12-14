@@ -443,10 +443,10 @@ public sealed class ScanEngine : IDisposable
             RaiseChanged();
             var settings = order.Settings.Clone();
             var sw = Stopwatch.StartNew();
-            ScannedSlideImage image;
             bool lastFrame;
             try
             {
+                ScannedSlideImage? image;
                 await _deviceGate.WaitAsync(ct);
                 try
                 {
@@ -473,7 +473,10 @@ public sealed class ScanEngine : IDisposable
                 {
                     _deviceGate.Release();
                 }
-                await Task.Run(() => ProcessSlide(order, mag, rec, image, settings, keepIfEmpty: false), ct);
+                var currentImage = image;
+                image = null;
+                await Task.Run(() => ProcessSlide(order, mag, rec, currentImage, settings, keepIfEmpty: false), ct);
+                currentImage = null;
             }
             catch (OperationCanceledException)
             {

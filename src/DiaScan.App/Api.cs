@@ -20,6 +20,7 @@ public sealed record StartBatchRequest(
     string? Group = null,
     int? Dpi = null,
     string? Dust = null,
+    int? JpegQuality = null,
     bool? AutoExposure = null,
     bool? AutoContrast = null,
     bool? AutoBalance = null,
@@ -90,6 +91,7 @@ public static class Api
             var scanSettings = settingsStore.Current.Defaults.Clone();
             if (req.Dpi is not null) scanSettings.Dpi = ValidDpi(req.Dpi.Value);
             if (!string.IsNullOrWhiteSpace(req.Dust) && Enum.TryParse<DustLevel>(req.Dust, true, out var d)) scanSettings.Dust = d;
+            if (req.JpegQuality is not null) scanSettings.JpegQuality = Math.Clamp(req.JpegQuality.Value, 1, 100);
             if (req.AutoExposure is not null) scanSettings.AutoExposure = req.AutoExposure.Value;
             if (req.AutoContrast is not null) scanSettings.AutoContrast = req.AutoContrast.Value;
             if (req.AutoBalance is not null) scanSettings.AutoBalance = req.AutoBalance.Value;

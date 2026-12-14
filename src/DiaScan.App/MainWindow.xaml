@@ -97,6 +97,8 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="8" />
                                 <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="72" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0">
                                 <TextBlock Text="Auflösung (dpi)" FontSize="12" Opacity="0.75" Margin="0,0,0,3" />
@@ -109,12 +111,16 @@
                                 </ComboBox>
                             </StackPanel>
                             <StackPanel Grid.Column="2">
-                                <TextBlock Text="Staubkorrektur (IR)" FontSize="12" Opacity="0.75" Margin="0,0,0,3" />
+                                <TextBlock Text="Staub (IR)" FontSize="12" Opacity="0.75" Margin="0,0,0,3" />
                                 <ComboBox x:Name="DustCombo">
                                     <ComboBoxItem Content="Aus" Tag="Off" />
                                     <ComboBoxItem Content="Normal" Tag="Normal" IsSelected="True" />
                                     <ComboBoxItem Content="Stark" Tag="Strong" />
                                 </ComboBox>
+                            </StackPanel>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="JPEG %" FontSize="12" Opacity="0.75" Margin="0,0,0,3" />
+                                <TextBox x:Name="JpegQualityBox" Text="100" VerticalContentAlignment="Center" ToolTip="JPEG-Qualität (1–100, Standard: 100)" />
                             </StackPanel>
                         </Grid>
 

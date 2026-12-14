@@ -195,7 +195,7 @@ public static class JpegEncoder
         }
 
         int dc = coef[0];
-        int diff = dc - prevDc;
+        int diff = Math.Clamp(dc - prevDc, -2047, 2047);
         int cat = BitLength(Math.Abs(diff));
         w.Bits(DcTable.Code[cat], DcTable.Size[cat]);
         if (cat > 0) w.Bits((uint)(diff < 0 ? diff + (1 << cat) - 1 : diff), cat);
@@ -203,7 +203,7 @@ public static class JpegEncoder
         int run = 0;
         for (int k = 1; k < 64; k++)
         {
-            int v = coef[ZigZag[k]];
+            int v = Math.Clamp(coef[ZigZag[k]], -1023, 1023);
             if (v == 0)
             {
                 run++;

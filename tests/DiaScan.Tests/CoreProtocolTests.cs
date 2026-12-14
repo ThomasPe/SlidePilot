@@ -102,6 +102,23 @@ public class ProtocolAndImagingTests
     }
 
     [Fact]
+    public void FirmwareCalibrationInfo_BuildDcPayload_WritesInsertStateAndDoubleSample()
+    {
+        var cal = new FirmwareCalibrationInfo
+        {
+            IntegrationTime = [4100, 4100, 4100, 4100],
+            Gain = [44, 25, 33, 36],
+            AdcOffset = [47, 52, 51, 52],
+            Light = 0x05
+        };
+        byte[] payload = cal.BuildDcPayload(multiExposure: false, insertState: 3, doubleSample: 1);
+        Assert.Equal(29, payload.Length);
+        Assert.Equal((byte)0x05, payload[0x0F]);
+        Assert.Equal((byte)3, payload[0x10]);
+        Assert.Equal((byte)1, payload[0x11]);
+    }
+
+    [Fact]
     public void ShadingCorrector_AppliesQ412FixedPointGainAndClamps()
     {
         // Gain = 8192 (2.0x in Q4.12)

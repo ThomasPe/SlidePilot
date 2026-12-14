@@ -214,7 +214,8 @@ public sealed class GenesysScsiBridge
                     return (status, null);
                 }
 
-                int delayMs = SkipMechanicalDelays ? 1 : (fastBusyPoll ? (attempt < 20 ? 10 : 100) : 1500);
+                // Match DD6000.dll (0x10031DF4): 1 ms poll during bulk image streaming to prevent scanner FIFO backtracking.
+                int delayMs = SkipMechanicalDelays ? 1 : (fastBusyPoll ? (attempt < 50 ? 1 : 10) : 1500);
                 Thread.Sleep(delayMs);
                 continue;
             }

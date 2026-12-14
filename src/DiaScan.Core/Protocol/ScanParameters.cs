@@ -49,7 +49,8 @@ public sealed record ScanRequest(
     byte MultiSamplePasses = 1,
     bool EnableShadingCorrection = true,
     ushort FocusPosition = 0,
-    CalibrationMode Calibration = CalibrationMode.FirmwareExposureOnly);
+    CalibrationMode Calibration = CalibrationMode.FirmwareExposureOnly,
+    byte? InsertStateOverride = null);
 
 public sealed record BatchScanRequest(
     int StartSlide,

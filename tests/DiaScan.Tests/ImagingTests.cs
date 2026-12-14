@@ -59,6 +59,29 @@ public class ImagingTests
     }
 
     [Fact]
+    public void Jpeg_Quality100_ExtremeContrast_EncodesValidBaselineJpeg()
+    {
+        // High-contrast 8x8 checkerboard stresses DCT AC amplitudes at quality=100 (quant=1).
+        const int w = 32, h = 32;
+        byte[] px = new byte[w * h * 3];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                byte v = ((x + y) & 1) == 0 ? (byte)255 : (byte)0;
+                int o = (y * w + x) * 3;
+                px[o] = v; px[o + 1] = (byte)(255 - v); px[o + 2] = v;
+            }
+
+        using var ms = new MemoryStream();
+        JpegEncoder.Encode(ms, new Rgb8Image(w, h, px), 100, 5000);
+        byte[] f = ms.ToArray();
+        Assert.Equal(0xFF, f[0]);
+        Assert.Equal(0xD8, f[1]);
+        Assert.Equal(0xFF, f[^2]);
+        Assert.Equal(0xD9, f[^1]);
+    }
+
+    [Fact]
     public void Jpeg_HuffmanTable_CoversEverySymbolTheEncoderEmits()
     {
         // DC categories 0..11, AC (run 0..15, size 1..10) plus EOB and ZRL.

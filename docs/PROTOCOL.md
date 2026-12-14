@@ -308,7 +308,11 @@ Reads the scanner firmware's current/auto-calibrated exposure, ADC offset, light
   * `+0x00..+0x05` (`u16_le[3]`): `IT_Set_Low[R, G, B]`
   * `+0x06..+0x0B`: `ADC_Set[R, G, B]`
   * `+0x0C..+0x0E` (`u8[3]`): `Gain_Set[R, G, B]`
+  * `+0x0F` (`u8`): `Light` (typically `0x05`)
+  * `+0x10` (`u8`): **`InsertState`** *(observed in `DD6000.dll` `ScanStratagy` `0x1001AC53..0x1001AC93`, live-verified on DD6000 FW 1.16!)* — inserts CCD line wait cycles to match USB transfer speed and eliminate stepper motor backtracking (`3` at 5000 DPI RGBI, `2` at 5000 DPI RGB, `1` at 2500 DPI RGBI). Eliminates backtracking completely and cuts 5000-DPI streaming time from ~8 min to **~3 min**!
+  * `+0x11` (`u8`): `DoubleSample` (`0x00` normal)
   * `+0x12..+0x13` (`u16_le`): `IT_Set[IR]`
+  * `+0x14` (`u8`): `ADC_Set[IR]`
   * `+0x16` (`u8`): `Gain_Set[IR]`
   * `+0x17..+0x1C` (`u16_le[3]`): `Hi_IT_Set[R, G, B]` (upper 16 bits of 32-bit IT: `(Hi_IT << 16) + IT_Low`)
 * **Multi-Exposure (53 B)**: `DC 00 00 00 35 00`

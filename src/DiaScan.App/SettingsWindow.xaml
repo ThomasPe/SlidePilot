@@ -66,6 +66,15 @@
                             <TextBox x:Name="ConsecEmptyBox" Grid.Column="1" />
                         </Grid>
 
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="120" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Standard-JPEG-Qualität (1–100, Standard: 100)" VerticalAlignment="Center" />
+                            <TextBox x:Name="JpegQualityDefaultBox" Grid.Column="1" />
+                        </Grid>
+
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />

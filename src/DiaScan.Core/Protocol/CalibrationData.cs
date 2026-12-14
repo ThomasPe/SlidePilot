@@ -52,7 +52,12 @@ public sealed class FirmwareCalibrationInfo
         };
     }
 
-    public byte[] BuildDcPayload(bool multiExposure = false, uint[]? highExposureRgb = null, uint[]? lowExposureRgb = null)
+    public byte[] BuildDcPayload(
+        bool multiExposure = false,
+        uint[]? highExposureRgb = null,
+        uint[]? lowExposureRgb = null,
+        byte insertState = 0,
+        byte doubleSample = 0)
     {
         byte[] buf = new byte[multiExposure ? WriteLengthMultiExpDc : WriteLengthStandardDc];
 
@@ -66,6 +71,11 @@ public sealed class FirmwareCalibrationInfo
         }
 
         buf[0x0F] = Light;
+        // Observed in DD6000.dll ScanStratagy (0x1001AC53..0x1001AC93):
+        // +0x10 = InsertState (adds CCD line wait cycles to match USB transfer rate and prevent stepper backtracking)
+        // +0x11 = DoubleSample
+        buf[0x10] = insertState;
+        buf[0x11] = doubleSample;
         // IR IT (+0x12..+0x13), IR Offset (+0x14), and IR Gain (+0x16)
         BinaryPrimitives.WriteUInt16LittleEndian(buf.AsSpan(0x12, 2), (ushort)(IntegrationTime[3] & 0xFFFF));
         buf[0x14] = AdcOffset[3];

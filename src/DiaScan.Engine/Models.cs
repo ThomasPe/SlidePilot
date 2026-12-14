@@ -51,7 +51,7 @@ public sealed class ScanSettings
     /// <summary>Crops opaque slide-mount borders using the IR channel (with RGB fallback).</summary>
     public bool AutoCrop { get; set; } = true;
 
-    public int JpegQuality { get; set; } = 92;
+    public int JpegQuality { get; set; } = 100;
 
     /// <summary>Keep 16-bit TIFF + IR TIFF so slides can be developed again without rescanning.</summary>
     public bool KeepRaw { get; set; } = true;
