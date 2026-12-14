@@ -75,6 +75,19 @@
                             <TextBox x:Name="JpegQualityDefaultBox" Grid.Column="1" />
                         </Grid>
 
+                        <Grid Margin="0,0,0,8" ToolTipService.ShowDuration="25000"
+                              ToolTip="Farb-Subsampling (beide speichern 8-Bit-JPEGs aus 16-Bit-Scans):&#x0a;• 4:4:4 (Maximal): Volle Farbauflösung für jeden Pixel – höchste Archivqualität (~35 MB bei 5000 dpi).&#x0a;• 4:2:0 (wie CyberView X): Volle Helligkeit, Farbe in 2×2-Blöcken gebündelt – ca. halb so groß (~18–22 MB), optisch nahezu identisch.">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="180" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Standard-Farb-Subsampling (?)" VerticalAlignment="Center" />
+                            <ComboBox x:Name="SubsamplingDefaultCombo" Grid.Column="1">
+                                <ComboBoxItem Content="4:4:4 (Maximal)" Tag="Yuv444" />
+                                <ComboBoxItem Content="4:2:0 (wie CyberView X)" Tag="Yuv420" />
+                            </ComboBox>
+                        </Grid>
+
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />

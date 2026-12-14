@@ -21,6 +21,7 @@ public sealed record StartBatchRequest(
     int? Dpi = null,
     string? Dust = null,
     int? JpegQuality = null,
+    string? JpegSubsampling = null,
     bool? AutoExposure = null,
     bool? AutoContrast = null,
     bool? AutoBalance = null,
@@ -92,6 +93,7 @@ public static class Api
             if (req.Dpi is not null) scanSettings.Dpi = ValidDpi(req.Dpi.Value);
             if (!string.IsNullOrWhiteSpace(req.Dust) && Enum.TryParse<DustLevel>(req.Dust, true, out var d)) scanSettings.Dust = d;
             if (req.JpegQuality is not null) scanSettings.JpegQuality = Math.Clamp(req.JpegQuality.Value, 1, 100);
+            if (!string.IsNullOrWhiteSpace(req.JpegSubsampling)) scanSettings.JpegSubsampling = ParseSubsampling(req.JpegSubsampling);
             if (req.AutoExposure is not null) scanSettings.AutoExposure = req.AutoExposure.Value;
             if (req.AutoContrast is not null) scanSettings.AutoContrast = req.AutoContrast.Value;
             if (req.AutoBalance is not null) scanSettings.AutoBalance = req.AutoBalance.Value;
@@ -250,6 +252,13 @@ public static class Api
 
     public static int ValidDpi(int dpi) =>
         dpi is 250 or 500 or 1000 or 2500 or 5000 ? dpi : throw new ArgumentException("Auflösung muss 250, 500, 1000, 2500 oder 5000 dpi sein.");
+
+    public static JpegSubsampling ParseSubsampling(string value) => value.Trim().ToLowerInvariant() switch
+    {
+        "444" or "4:4:4" or "yuv444" => JpegSubsampling.Yuv444,
+        "420" or "4:2:0" or "yuv420" => JpegSubsampling.Yuv420,
+        _ => throw new ArgumentException("Farb-Subsampling muss 444 (Yuv444) oder 420 (Yuv420) sein.")
+    };
 
     private static object Summary(Order o) => new
     {

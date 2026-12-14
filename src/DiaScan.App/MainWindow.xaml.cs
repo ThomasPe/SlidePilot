@@ -98,6 +98,7 @@ public partial class MainWindow : Window
             CapacityBox.Text = Math.Clamp(_settingsStore.Current.DefaultCapacity, 1, 200).ToString();
             SelectComboByTag(DpiCombo, d.Dpi.ToString());
             SelectComboByTag(DustCombo, d.Dust.ToString());
+            SelectComboByTag(SubsamplingCombo, d.JpegSubsampling.ToString());
             JpegQualityBox.Text = Math.Clamp(d.JpegQuality, 1, 100).ToString();
             ChkAutoExp.IsChecked = d.AutoExposure;
             ChkAutoContrast.IsChecked = d.AutoContrast;
@@ -114,13 +115,15 @@ public partial class MainWindow : Window
     private void OnQuickStartSettingChanged(object sender, RoutedEventArgs e)
     {
         if (_loadingSettings || !IsLoaded) return;
-        if (DpiCombo.SelectedItem is not ComboBoxItem dpiItem || DustCombo.SelectedItem is not ComboBoxItem dustItem) return;
+        if (DpiCombo.SelectedItem is not ComboBoxItem dpiItem || DustCombo.SelectedItem is not ComboBoxItem dustItem || SubsamplingCombo.SelectedItem is not ComboBoxItem subItem) return;
         if (!int.TryParse(dpiItem.Tag?.ToString(), out int dpi)) return;
         if (!Enum.TryParse<DustLevel>(dustItem.Tag?.ToString(), out var dust)) return;
+        if (!Enum.TryParse<JpegSubsampling>(subItem.Tag?.ToString(), out var subsampling)) return;
 
         var d = _settingsStore.Current.Defaults;
         d.Dpi = dpi;
         d.Dust = dust;
+        d.JpegSubsampling = subsampling;
         d.AutoExposure = ChkAutoExp.IsChecked == true;
         d.AutoContrast = ChkAutoContrast.IsChecked == true;
         d.AutoBalance = ChkAutoBalance.IsChecked == true;
@@ -571,6 +574,7 @@ public partial class MainWindow : Window
     {
         int dpi = int.Parse(((ComboBoxItem)DpiCombo.SelectedItem).Tag.ToString()!);
         var dust = Enum.Parse<DustLevel>(((ComboBoxItem)DustCombo.SelectedItem).Tag.ToString()!);
+        var subsampling = Enum.Parse<JpegSubsampling>(((ComboBoxItem)SubsamplingCombo.SelectedItem).Tag.ToString()!);
         if (!int.TryParse(JpegQualityBox.Text, out int q) || q is < 1 or > 100)
             throw new ArgumentException("JPEG-Qualität muss zwischen 1 und 100 liegen.");
         return new ScanSettings
@@ -582,7 +586,8 @@ public partial class MainWindow : Window
             AutoBalance = ChkAutoBalance.IsChecked == true,
             AutoCrop = ChkAutoCrop.IsChecked == true,
             KeepRaw = ChkKeepRaw.IsChecked == true,
-            JpegQuality = q
+            JpegQuality = q,
+            JpegSubsampling = subsampling
         };
     }
 

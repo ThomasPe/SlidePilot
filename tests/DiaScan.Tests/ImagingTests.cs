@@ -82,6 +82,51 @@ public class ImagingTests
     }
 
     [Fact]
+    public void Jpeg_Yuv420_Writes420Header_AndIsSmallerThan444()
+    {
+        // Odd non-multiple-of-16 dimensions exercise edge clamping on all 4 Y blocks and Cb/Cr averages.
+        const int w = 67, h = 45;
+        byte[] px = new byte[w * h * 3];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                int o = (y * w + x) * 3;
+                px[o] = (byte)(x * 3);
+                px[o + 1] = (byte)(y * 5);
+                px[o + 2] = (byte)((x + y) * 2);
+            }
+        var img = new Rgb8Image(w, h, px);
+
+        using var ms444 = new MemoryStream();
+        using var ms420 = new MemoryStream();
+        JpegEncoder.Encode(ms444, img, 99, 5000, JpegSubsampling.Yuv444);
+        JpegEncoder.Encode(ms420, img, 99, 5000, JpegSubsampling.Yuv420);
+        byte[] f444 = ms444.ToArray();
+        byte[] f420 = ms420.ToArray();
+
+        Assert.Equal(0xFF, f420[0]);
+        Assert.Equal(0xD8, f420[1]);
+        Assert.Equal(0xFF, f420[^2]);
+        Assert.Equal(0xD9, f420[^1]);
+        Assert.True(f420.Length < f444.Length, $"4:2:0 ({f420.Length} B) sollte kleiner als 4:4:4 ({f444.Length} B) sein.");
+
+        // Locate SOF0 and verify Y=2x2 (0x22), Cb=1x1 (0x11), Cr=1x1 (0x11).
+        int sof = -1;
+        for (int i = 2; i + 18 < f420.Length;)
+        {
+            int len = (f420[i + 2] << 8) | f420[i + 3];
+            if (f420[i + 1] == 0xC0) { sof = i; break; }
+            i += 2 + len;
+        }
+        Assert.True(sof > 0);
+        Assert.Equal(h, (f420[sof + 5] << 8) | f420[sof + 6]);
+        Assert.Equal(w, (f420[sof + 7] << 8) | f420[sof + 8]);
+        Assert.Equal(0x22, f420[sof + 11]); // Y: 2x2
+        Assert.Equal(0x11, f420[sof + 14]); // Cb: 1x1
+        Assert.Equal(0x11, f420[sof + 17]); // Cr: 1x1
+    }
+
+    [Fact]
     public void Jpeg_HuffmanTable_CoversEverySymbolTheEncoderEmits()
     {
         // DC categories 0..11, AC (run 0..15, size 1..10) plus EOB and ZRL.

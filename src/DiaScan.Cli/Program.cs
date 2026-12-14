@@ -13,7 +13,7 @@ const string Help = """
       diascan status                                  Zustand des Scanners und des laufenden Magazins
       diascan watch                                   Zustand alle 2 s, endet bei Pause oder Ende (Exit-Code 2 bei Pause)
       diascan probe                                   Rein lesender USB-Hardware-Dump (INQUIRY/0xDD/0xD7/Block95) für neue Modelle
-      diascan batch <Name> <Größe> [--dpi N] [--quality N]   Neues Magazin anlegen und direkt starten
+      diascan batch <Name> <Größe> [--dpi N] [--quality N] [--subsampling 444|420]   Neues Magazin anlegen und direkt starten
       diascan magazines                               Alle Magazine mit Stand und Ordnerpfad
       diascan pause | stop
       diascan resume [--skip]                         Fortsetzen; --skip überspringt das aktuelle Fach
@@ -34,6 +34,7 @@ bool json = Take(list, "--json");
 string baseUrl = TakeValue(list, "--url") ?? Environment.GetEnvironmentVariable("DIASCAN_URL") ?? "http://localhost:8080";
 string? dpi = TakeValue(list, "--dpi");
 string? quality = TakeValue(list, "--quality");
+string? subsampling = TakeValue(list, "--subsampling");
 bool skip = Take(list, "--skip");
 
 if (list.Count == 0 || list[0] is "help" or "--help" or "-h")
@@ -78,7 +79,8 @@ try
                 name,
                 capacity = cap,
                 dpi = dpi is null ? (int?)null : int.Parse(dpi),
-                jpegQuality = quality is null ? (int?)null : int.Parse(quality)
+                jpegQuality = quality is null ? (int?)null : int.Parse(quality),
+                jpegSubsampling = subsampling
             });
             if (json) return Raw(started);
             Console.WriteLine($"Gestartet: {Str(started, "name")} ({cap} Fächer) → {Str(started, "folder")}");

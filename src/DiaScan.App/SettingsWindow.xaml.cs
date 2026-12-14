@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using DiaScan.Engine;
 using WinForms = System.Windows.Forms;
 
@@ -31,6 +32,14 @@ public partial class SettingsWindow : Window
         RecalBox.Text = e.RecalibrateAfterPauseMinutes.ToString();
         ConsecEmptyBox.Text = e.StopAfterConsecutiveEmpty.ToString();
         JpegQualityDefaultBox.Text = Math.Clamp(s.Defaults.JpegQuality, 1, 100).ToString();
+        foreach (ComboBoxItem item in SubsamplingDefaultCombo.Items)
+        {
+            if (string.Equals(item.Tag?.ToString(), s.Defaults.JpegSubsampling.ToString(), StringComparison.OrdinalIgnoreCase))
+            {
+                SubsamplingDefaultCombo.SelectedItem = item;
+                break;
+            }
+        }
         MinFreeGbBox.Text = Math.Max(1, e.MinFreeBytes / (1L << 30)).ToString();
 
         DataRootBox.Text = s.DataRoot;
@@ -99,6 +108,8 @@ public partial class SettingsWindow : Window
         if (int.TryParse(RecalBox.Text, out int rec) && rec >= 1) eng.RecalibrateAfterPauseMinutes = rec;
         if (int.TryParse(ConsecEmptyBox.Text, out int ce) && ce >= 0) eng.StopAfterConsecutiveEmpty = ce;
         if (int.TryParse(JpegQualityDefaultBox.Text, out int jq) && jq is >= 1 and <= 100) s.Defaults.JpegQuality = jq;
+        if (SubsamplingDefaultCombo.SelectedItem is ComboBoxItem subItem && Enum.TryParse<JpegSubsampling>(subItem.Tag?.ToString(), out var sub))
+            s.Defaults.JpegSubsampling = sub;
         if (long.TryParse(MinFreeGbBox.Text, out long gb) && gb >= 1) eng.MinFreeBytes = gb << 30;
 
         if (!string.IsNullOrWhiteSpace(DataRootBox.Text)) s.DataRoot = DataRootBox.Text.Trim();

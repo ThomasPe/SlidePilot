@@ -4,6 +4,9 @@ namespace DiaScan.Engine;
 
 public enum DustLevel { Off, Normal, Strong }
 
+/// <summary>JPEG chroma subsampling mode (always 8-bit JPEG from 16-bit scan). 4:4:4 keeps full colour per pixel; 4:2:0 matches CyberView X (~half size).</summary>
+public enum JpegSubsampling { Yuv444, Yuv420 }
+
 /// <summary>State of a magazine within an order.</summary>
 public enum MagazineState
 {
@@ -52,6 +55,9 @@ public sealed class ScanSettings
     public bool AutoCrop { get; set; } = true;
 
     public int JpegQuality { get; set; } = 100;
+
+    /// <summary>Chroma subsampling for delivery JPEGs: 4:4:4 (full colour) or 4:2:0 (compact, matches CyberView X).</summary>
+    public JpegSubsampling JpegSubsampling { get; set; } = JpegSubsampling.Yuv444;
 
     /// <summary>Keep 16-bit TIFF + IR TIFF so slides can be developed again without rescanning.</summary>
     public bool KeepRaw { get; set; } = true;

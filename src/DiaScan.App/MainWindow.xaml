@@ -98,8 +98,6 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="8" />
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="8" />
-                                <ColumnDefinition Width="86" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0">
                                 <TextBlock Text="Auflösung (dpi)" FontSize="12" Opacity="0.75" Margin="0,0,0,3" />
@@ -119,9 +117,25 @@
                                     <ComboBoxItem Content="Stark" Tag="Strong" />
                                 </ComboBox>
                             </StackPanel>
-                            <StackPanel Grid.Column="4">
+                        </Grid>
+
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="86" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
                                 <TextBlock Text="JPEG %" FontSize="12" Opacity="0.75" Margin="0,0,0,3" />
                                 <TextBox x:Name="JpegQualityBox" Text="100" VerticalContentAlignment="Center" TextChanged="OnQuickStartSettingChanged" ToolTip="JPEG-Qualität (1–100, Standard: 100)" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" ToolTipService.ShowDuration="25000"
+                                        ToolTip="Farb-Subsampling (beide speichern 8-Bit-JPEGs aus 16-Bit-Scans):&#x0a;• 4:4:4 (Maximal): Volle Farbauflösung für jeden Pixel – höchste Archivqualität (~35 MB bei 5000 dpi).&#x0a;• 4:2:0 (wie CyberView X): Volle Helligkeit, Farbe in 2×2-Blöcken gebündelt – ca. halb so groß (~18–22 MB), optisch nahezu identisch.">
+                                <TextBlock Text="Farb-Subsampling (?)" FontSize="12" Opacity="0.75" Margin="0,0,0,3" />
+                                <ComboBox x:Name="SubsamplingCombo" SelectionChanged="OnQuickStartSettingChanged">
+                                    <ComboBoxItem Content="4:4:4 (Maximal)" Tag="Yuv444" IsSelected="True" />
+                                    <ComboBoxItem Content="4:2:0 (wie CyberView X)" Tag="Yuv420" />
+                                </ComboBox>
                             </StackPanel>
                         </Grid>
 

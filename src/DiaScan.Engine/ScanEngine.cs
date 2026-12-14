@@ -731,10 +731,10 @@ public sealed class ScanEngine : IDisposable
         rec.Flags = rec.Flags.Where(f => f != dustSkipped).ToList();
         if (developed.DustPixels < 0) rec.Flags = [.. rec.Flags, dustSkipped];
 
-        JpegEncoder.Save(_store.JpegPath(order, mag, rec.Position), developed.Image, settings.JpegQuality, image.Dpi);
+        JpegEncoder.Save(_store.JpegPath(order, mag, rec.Position), developed.Image, settings.JpegQuality, image.Dpi, settings.JpegSubsampling);
         var preview = ImageOps.Downscale(developed.Image, _options.PreviewSide);
-        JpegEncoder.Save(_store.PreviewPath(order, mag, rec.Position), preview, 85, 96);
-        JpegEncoder.Save(_store.ThumbPath(order, mag, rec.Position), ImageOps.Downscale(preview, _options.ThumbSide), 80, 96);
+        JpegEncoder.Save(_store.PreviewPath(order, mag, rec.Position), preview, 85, 96, JpegSubsampling.Yuv420);
+        JpegEncoder.Save(_store.ThumbPath(order, mag, rec.Position), ImageOps.Downscale(preview, _options.ThumbSide), 80, 96, JpegSubsampling.Yuv420);
         rec.Settings = settings;
     }
 

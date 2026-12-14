@@ -1,7 +1,7 @@
 namespace DiaScan.Engine.Imaging;
 
 /// <summary>
-/// Dependency-free baseline JPEG writer (JFIF, 8 bit, YCbCr 4:4:4, standard Huffman tables).
+/// Dependency-free baseline JPEG writer (JFIF, 8 bit, YCbCr 4:4:4 or 4:2:0, standard Huffman tables).
 /// Kept deliberately plain: correctness and no package dependency matter more here than the last few percent of file size.
 /// </summary>
 public static class JpegEncoder
@@ -47,17 +47,17 @@ public static class JpegEncoder
     private static readonly (ushort[] Code, byte[] Size) DcTable = BuildHuffman(DcBits, DcVals);
     private static readonly (ushort[] Code, byte[] Size) AcTable = BuildHuffman(AcBits, AcVals);
 
-    public static void Save(string path, Rgb8Image img, int quality, int dpi)
+    public static void Save(string path, Rgb8Image img, int quality, int dpi, JpegSubsampling subsampling = JpegSubsampling.Yuv444)
     {
         string tmp = path + ".tmp";
         using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16))
         {
-            Encode(fs, img, quality, dpi);
+            Encode(fs, img, quality, dpi, subsampling);
         }
         File.Move(tmp, path, overwrite: true);
     }
 
-    public static void Encode(Stream output, Rgb8Image img, int quality, int dpi)
+    public static void Encode(Stream output, Rgb8Image img, int quality, int dpi, JpegSubsampling subsampling = JpegSubsampling.Yuv444)
     {
         if (img.Width is < 1 or > 65535 || img.Height is < 1 or > 65535) throw new ArgumentException("Bildgröße außerhalb des JPEG-Bereichs.");
         quality = Math.Clamp(quality, 1, 100);
@@ -69,11 +69,14 @@ public static class JpegEncoder
         WriteApp0(w, dpi);
         WriteDqt(w, 0, qY);
         WriteDqt(w, 1, qC);
-        WriteSof0(w, img.Width, img.Height);
+        WriteSof0(w, img.Width, img.Height, subsampling);
         WriteDht(w, 0x00, DcBits, DcVals);
         WriteDht(w, 0x10, AcBits, AcVals);
         WriteSos(w);
-        EncodeScan(w, img, qY, qC);
+        if (subsampling == JpegSubsampling.Yuv420)
+            EncodeScan420(w, img, qY, qC);
+        else
+            EncodeScan444(w, img, qY, qC);
         w.FlushBits();
         w.Marker(0xD9);
         w.FlushBytes();
@@ -106,7 +109,7 @@ public static class JpegEncoder
         for (int i = 0; i < 64; i++) w.Byte(q[ZigZag[i]]);
     }
 
-    private static void WriteSof0(BitWriter w, int width, int height)
+    private static void WriteSof0(BitWriter w, int width, int height, JpegSubsampling subsampling)
     {
         w.Marker(0xC0);
         w.Word(17);
@@ -114,7 +117,8 @@ public static class JpegEncoder
         w.Word((ushort)height);
         w.Word((ushort)width);
         w.Byte(3);
-        w.Bytes([1, 0x11, 0, 2, 0x11, 1, 3, 0x11, 1]);
+        byte yFactor = subsampling == JpegSubsampling.Yuv420 ? (byte)0x22 : (byte)0x11;
+        w.Bytes([1, yFactor, 0, 2, 0x11, 1, 3, 0x11, 1]);
     }
 
     private static void WriteDht(BitWriter w, byte classAndId, byte[] bits, byte[] vals)
@@ -135,7 +139,7 @@ public static class JpegEncoder
         w.Bytes([0, 63, 0]);
     }
 
-    private static void EncodeScan(BitWriter w, Rgb8Image img, byte[] qY, byte[] qC)
+    private static void EncodeScan444(BitWriter w, Rgb8Image img, byte[] qY, byte[] qC)
     {
         int width = img.Width, height = img.Height;
         byte[] px = img.Pixels;
@@ -165,6 +169,67 @@ public static class JpegEncoder
                     }
                 }
                 dcY = EncodeBlock(w, y, tmp, coef, qY, dcY);
+                dcCb = EncodeBlock(w, cb, tmp, coef, qC, dcCb);
+                dcCr = EncodeBlock(w, cr, tmp, coef, qC, dcCr);
+            }
+        }
+    }
+
+    private static void EncodeScan420(BitWriter w, Rgb8Image img, byte[] qY, byte[] qC)
+    {
+        int width = img.Width, height = img.Height;
+        byte[] px = img.Pixels;
+        Span<float> yBlock = stackalloc float[64];
+        Span<float> cb = stackalloc float[64];
+        Span<float> cr = stackalloc float[64];
+        Span<float> tmp = stackalloc float[64];
+        Span<int> coef = stackalloc int[64];
+        int dcY = 0, dcCb = 0, dcCr = 0;
+
+        for (int by = 0; by < height; by += 16)
+        {
+            for (int bx = 0; bx < width; bx += 16)
+            {
+                // 4 luminance 8x8 blocks in ITU-T T.81 MCU order: TL, TR, BL, BR.
+                for (int subY = 0; subY < 16; subY += 8)
+                {
+                    for (int subX = 0; subX < 16; subX += 8)
+                    {
+                        for (int j = 0; j < 8; j++)
+                        {
+                            int sy = Math.Min(by + subY + j, height - 1);
+                            for (int i = 0; i < 8; i++)
+                            {
+                                int sx = Math.Min(bx + subX + i, width - 1);
+                                int o = (sy * width + sx) * 3;
+                                yBlock[j * 8 + i] = 0.299f * px[o] + 0.587f * px[o + 1] + 0.114f * px[o + 2] - 128f;
+                            }
+                        }
+                        dcY = EncodeBlock(w, yBlock, tmp, coef, qY, dcY);
+                    }
+                }
+
+                // 1 Cb and 1 Cr 8x8 block: 2x2 box average per chroma sample.
+                for (int j = 0; j < 8; j++)
+                {
+                    int sy0 = Math.Min(by + j * 2, height - 1);
+                    int sy1 = Math.Min(by + j * 2 + 1, height - 1);
+                    for (int i = 0; i < 8; i++)
+                    {
+                        int sx0 = Math.Min(bx + i * 2, width - 1);
+                        int sx1 = Math.Min(bx + i * 2 + 1, width - 1);
+                        int o00 = (sy0 * width + sx0) * 3;
+                        int o10 = (sy0 * width + sx1) * 3;
+                        int o01 = (sy1 * width + sx0) * 3;
+                        int o11 = (sy1 * width + sx1) * 3;
+                        float r = 0.25f * (px[o00] + px[o10] + px[o01] + px[o11]);
+                        float g = 0.25f * (px[o00 + 1] + px[o10 + 1] + px[o01 + 1] + px[o11 + 1]);
+                        float b = 0.25f * (px[o00 + 2] + px[o10 + 2] + px[o01 + 2] + px[o11 + 2]);
+                        int k = j * 8 + i;
+                        cb[k] = -0.168736f * r - 0.331264f * g + 0.5f * b;
+                        cr[k] = 0.5f * r - 0.418688f * g - 0.081312f * b;
+                    }
+                }
                 dcCb = EncodeBlock(w, cb, tmp, coef, qC, dcCb);
                 dcCr = EncodeBlock(w, cr, tmp, coef, qC, dcCr);
             }
