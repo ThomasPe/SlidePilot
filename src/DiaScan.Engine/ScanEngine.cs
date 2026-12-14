@@ -36,7 +36,8 @@ public sealed record EngineStatus(
     bool DeviceConnected,
     string DeviceName,
     bool Simulator,
-    int? LastScannedPosition);
+    int? LastScannedPosition,
+    DateTimeOffset? LastCalibratedAt = null);
 
 /// <summary>The scan failed twice on the same slide while the scanner still answers.</summary>
 public sealed class ScanFailedException(string message, Exception inner) : Exception(message, inner);
@@ -60,6 +61,7 @@ public sealed class ScanEngine : IDisposable
     private bool _deviceFresh;
     private string? _calibratedKey;
     private string? _calibrationRequest;
+    private DateTimeOffset? _lastCalibratedAt;
     /// <summary>Slot the engine last moved to itself. Only used when <see cref="EngineOptions.VerifyPosition"/> is off.</summary>
     private int? _assumedPosition;
 
@@ -112,7 +114,7 @@ public sealed class ScanEngine : IDisposable
                 _state, _pauseReason, _message, _order?.Id, _order?.Customer, mag?.Number, mag?.Name,
                 _position, mag?.EffectiveCount ?? 0, mag?.ScannedCount ?? 0, mag?.EmptyCount ?? 0, _slideProgress,
                 finish, perSlide, _pausedSince, _device is not null, _device?.Name ?? "Nicht verbunden",
-                _device?.IsSimulator ?? false, _lastScanned);
+                _device?.IsSimulator ?? false, _lastScanned, _lastCalibratedAt);
         }
     }
 
@@ -401,6 +403,7 @@ public sealed class ScanEngine : IDisposable
         var durations = new List<double>();
         int pos = start;
         int consecutiveEmpty = 0;
+        bool syncFreshStartAtSlot1 = start == 1 && mag.HandledCount == 0;
 
         while (pos <= mag.EffectiveCount)
         {
@@ -451,6 +454,15 @@ public sealed class ScanEngine : IDisposable
                 try
                 {
                     var dev = EnsureDevice();
+                    if (syncFreshStartAtSlot1)
+                    {
+                        // A freshly inserted magazine is already physically aligned at slot 1, while the DD6000's
+                        // internal counter (0xDD[2]) is 0 or leftover from the previous tray. Sync the counter to 1
+                        // via 0xD1 0x80 without moving so slot 1 is never skipped.
+                        await dev.SetPositionCounterAsync(1, ct);
+                        _assumedPosition = 1;
+                        syncFreshStartAtSlot1 = false;
+                    }
                     if (await MoveToAsync(dev, pos, ct))
                     {
                         // The scanner ran out of slides before the entered magazine size.
@@ -782,6 +794,7 @@ public sealed class ScanEngine : IDisposable
             _calibrationRequest = null;
             _deviceFresh = false;
             _calibratedKey = settings.CalibrationKey;
+            _lastCalibratedAt = DateTimeOffset.Now;
         }
     }
 

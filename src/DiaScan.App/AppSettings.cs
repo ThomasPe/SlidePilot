@@ -24,6 +24,9 @@ public sealed class AppSettings
     public int SimulatorCapacity { get; set; } = 50;
     public double SimulatorSecondsPerSlide { get; set; } = 1.5;
 
+    /// <summary>Default magazine capacity for quick-start scans.</summary>
+    public int DefaultCapacity { get; set; } = 50;
+
     /// <summary>Default scan settings for new batches.</summary>
     public ScanSettings Defaults { get; set; } = new();
 

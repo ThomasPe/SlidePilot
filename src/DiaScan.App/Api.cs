@@ -9,7 +9,7 @@ public sealed record StatusDto(
     string State, string PauseReason, string Message, string? OrderId, string? Customer, int? MagazineNumber, string? Magazine,
     int Position, int Capacity, int Scanned, int Empty, double SlideProgress, DateTimeOffset? FinishAt, int? RemainingMinutes,
     double? SecondsPerSlide, bool DeviceConnected, string Device, bool Simulator, int OrderDone, int OrderTotal,
-    int? LastPosition, DateTimeOffset Time);
+    int? LastPosition, DateTimeOffset? LastCalibratedAt, DateTimeOffset Time);
 
 public sealed record NewOrderRequest(string Customer, int? Dpi);
 public sealed record NewMagazineRequest(string Name, int Capacity);
@@ -46,7 +46,7 @@ public static class Api
             s.State.ToString(), s.PauseReason.ToString(), s.Message, s.OrderId, s.Customer, s.MagazineNumber, s.MagazineName,
             s.Position, s.Capacity, s.Scanned, s.Empty, Math.Round(s.SlideProgress, 2), s.FinishAt, minutes,
             s.SecondsPerSlide, s.DeviceConnected, s.DeviceName, s.Simulator, order?.HandledSlots ?? 0, order?.TotalSlots ?? 0,
-            s.LastScannedPosition, DateTimeOffset.Now);
+            s.LastScannedPosition, s.LastCalibratedAt, DateTimeOffset.Now);
     }
 
     public static void Map(WebApplication app)
@@ -103,7 +103,10 @@ public static class Api
             store.Save(order);
 
             string magName = string.IsNullOrWhiteSpace(req.Name) ? store.SuggestNextMagazineName(group) : req.Name.Trim();
-            int cap = req.Capacity > 0 ? req.Capacity : 50;
+            int cap = req.Capacity > 0 ? req.Capacity : Math.Clamp(settingsStore.Current.DefaultCapacity, 1, 200);
+            settingsStore.Current.Defaults = scanSettings.Clone();
+            settingsStore.Current.DefaultCapacity = Math.Clamp(cap, 1, 200);
+            settingsStore.Save();
             var mag = store.AddMagazine(order, magName, cap);
             engine.StartMagazine(order.Id, mag.Number);
             return new

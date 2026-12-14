@@ -26,12 +26,13 @@
 
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button x:Name="BtnConnect" Content="Verbinden" Click="OnConnect" Padding="10,4" Margin="0,0,6,0" />
-                    <Button x:Name="BtnPrev" Content="◀ Zurück" Click="OnPrevSlide" Padding="10,4" Margin="0,0,4,0" />
-                    <Button x:Name="BtnNext" Content="Vor ▶" Click="OnNextSlide" Padding="10,4" Margin="0,0,6,0" />
-                    <TextBox x:Name="GotoPosBox" Width="46" VerticalContentAlignment="Center" Text="1" Margin="0,0,4,0" ToolTip="Zielfach" />
-                    <Button x:Name="BtnGoto" Content="Anfahren" Click="OnGotoSlide" Padding="8,4" Margin="0,0,6,0" />
-                    <Button x:Name="BtnReload" Content="Neu laden" Click="OnReloadMagazine" Padding="8,4" Margin="0,0,6,0" />
-                    <Button x:Name="BtnCalibrate" Content="Kalibrieren" Click="OnCalibrate" Padding="8,4" Margin="0,0,12,0" />
+                    <Button x:Name="BtnPrev" Content="◀ Zurück" Click="OnPrevSlide" Padding="8,4" Margin="0,0,4,0" ToolTip="Ein Fach zurückfahren" />
+                    <Button x:Name="BtnNext" Content="Vor ▶" Click="OnNextSlide" Padding="8,4" Margin="0,0,8,0" ToolTip="Ein Fach vorfahren" />
+                    <TextBlock Text="Fach:" VerticalAlignment="Center" Opacity="0.8" Margin="0,0,4,0" />
+                    <TextBox x:Name="GotoPosBox" Width="82" VerticalContentAlignment="Center" Text="1" Margin="0,0,4,0" ToolTip="Ziel-Fachnummer (1–200)" />
+                    <Button x:Name="BtnGoto" Content="Gehe zu" Click="OnGotoSlide" Padding="8,4" Margin="0,0,6,0" ToolTip="Bewegt das Magazin physisch schrittweise zur angegebenen Fachnummer" />
+                    <Button x:Name="BtnReload" Content="Neu laden" Click="OnReloadMagazine" Padding="8,4" Margin="0,0,6,0" ToolTip="Magazin neu einziehen / zurücksetzen" />
+                    <Button x:Name="BtnCalibrate" Content="Kalibrieren" Click="OnCalibrate" Padding="8,4" Margin="0,0,10,0" ToolTip="Dunkel-/Weißabgleich vor dem nächsten Dia erzwingen" />
                     <Button Content="Einstellungen" Click="OnOpenSettings" Padding="10,4" />
                 </StackPanel>
             </DockPanel>
@@ -57,7 +58,7 @@
         <!-- 3. Main Content: Left Batch Column + Right Workspace -->
         <Grid Grid.Row="2">
             <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="335" />
+                <ColumnDefinition Width="352" />
                 <ColumnDefinition Width="12" />
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
@@ -86,7 +87,7 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBox x:Name="CapacityBox" Text="50" VerticalContentAlignment="Center" Margin="0,0,6,0" />
+                            <TextBox x:Name="CapacityBox" Text="50" MinWidth="84" VerticalContentAlignment="Center" Margin="0,0,6,0" TextChanged="OnQuickStartSettingChanged" />
                             <Button Grid.Column="1" Content="36" Click="OnCapPreset" Padding="8,3" Margin="0,0,4,0" />
                             <Button Grid.Column="2" Content="50" Click="OnCapPreset" Padding="8,3" Margin="0,0,4,0" />
                             <Button Grid.Column="3" Content="100" Click="OnCapPreset" Padding="8,3" />
@@ -98,11 +99,11 @@
                                 <ColumnDefinition Width="8" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="8" />
-                                <ColumnDefinition Width="72" />
+                                <ColumnDefinition Width="86" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0">
                                 <TextBlock Text="Auflösung (dpi)" FontSize="12" Opacity="0.75" Margin="0,0,0,3" />
-                                <ComboBox x:Name="DpiCombo">
+                                <ComboBox x:Name="DpiCombo" SelectionChanged="OnQuickStartSettingChanged">
                                     <ComboBoxItem Content="1000" Tag="1000" />
                                     <ComboBoxItem Content="2500" Tag="2500" IsSelected="True" />
                                     <ComboBoxItem Content="5000" Tag="5000" />
@@ -112,7 +113,7 @@
                             </StackPanel>
                             <StackPanel Grid.Column="2">
                                 <TextBlock Text="Staub (IR)" FontSize="12" Opacity="0.75" Margin="0,0,0,3" />
-                                <ComboBox x:Name="DustCombo">
+                                <ComboBox x:Name="DustCombo" SelectionChanged="OnQuickStartSettingChanged">
                                     <ComboBoxItem Content="Aus" Tag="Off" />
                                     <ComboBoxItem Content="Normal" Tag="Normal" IsSelected="True" />
                                     <ComboBoxItem Content="Stark" Tag="Strong" />
@@ -120,16 +121,16 @@
                             </StackPanel>
                             <StackPanel Grid.Column="4">
                                 <TextBlock Text="JPEG %" FontSize="12" Opacity="0.75" Margin="0,0,0,3" />
-                                <TextBox x:Name="JpegQualityBox" Text="100" VerticalContentAlignment="Center" ToolTip="JPEG-Qualität (1–100, Standard: 100)" />
+                                <TextBox x:Name="JpegQualityBox" Text="100" VerticalContentAlignment="Center" TextChanged="OnQuickStartSettingChanged" ToolTip="JPEG-Qualität (1–100, Standard: 100)" />
                             </StackPanel>
                         </Grid>
 
                         <UniformGrid Columns="2" Margin="0,2,0,10">
-                            <CheckBox x:Name="ChkAutoExp" Content="Auto Exposure" IsChecked="True" Margin="0,2" />
-                            <CheckBox x:Name="ChkAutoCrop" Content="Auto-Zuschnitt" IsChecked="True" Margin="0,2" />
-                            <CheckBox x:Name="ChkAutoContrast" Content="Auto Kontrast" Margin="0,2" />
-                            <CheckBox x:Name="ChkAutoBalance" Content="Auto Balance" Margin="0,2" />
-                            <CheckBox x:Name="ChkKeepRaw" Content="Rohdaten (TIFF)" IsChecked="True" Margin="0,2" />
+                            <CheckBox x:Name="ChkAutoExp" Content="Auto Exposure" IsChecked="True" Margin="0,2" Checked="OnQuickStartSettingChanged" Unchecked="OnQuickStartSettingChanged" />
+                            <CheckBox x:Name="ChkAutoCrop" Content="Auto-Zuschnitt" IsChecked="True" Margin="0,2" Checked="OnQuickStartSettingChanged" Unchecked="OnQuickStartSettingChanged" />
+                            <CheckBox x:Name="ChkAutoContrast" Content="Auto Kontrast" Margin="0,2" Checked="OnQuickStartSettingChanged" Unchecked="OnQuickStartSettingChanged" />
+                            <CheckBox x:Name="ChkAutoBalance" Content="Auto Balance" Margin="0,2" Checked="OnQuickStartSettingChanged" Unchecked="OnQuickStartSettingChanged" />
+                            <CheckBox x:Name="ChkKeepRaw" Content="Rohdaten (TIFF)" IsChecked="True" Margin="0,2" Checked="OnQuickStartSettingChanged" Unchecked="OnQuickStartSettingChanged" />
                         </UniformGrid>
 
                         <Button x:Name="BtnStartBatch" Content="▶  Magazin starten" Click="OnStartBatch"
@@ -225,10 +226,14 @@
 
                                 <ProgressBar x:Name="LiveProgressBar" Grid.Row="1" Grid.ColumnSpan="3" Height="10" Maximum="100" Value="0" Margin="0,10,0,6" />
 
-                                <DockPanel Grid.Row="2" Grid.ColumnSpan="3">
-                                    <TextBlock x:Name="LiveCountsText" Text="Warte auf Start…" FontSize="12" Opacity="0.8" />
-                                    <TextBlock x:Name="LiveSlideProgressText" DockPanel.Dock="Right" Text="" FontSize="12" Opacity="0.8" />
-                                </DockPanel>
+                                <Grid Grid.Row="2" Grid.ColumnSpan="3">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="LiveCountsText" Grid.Column="0" Text="Warte auf Start…" FontSize="12" Opacity="0.8" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="LiveSlideProgressText" Grid.Column="1" Margin="16,0,0,0" Text="" FontSize="12" Opacity="0.8" />
+                                </Grid>
                             </Grid>
                         </Border>
 
@@ -365,9 +370,13 @@
         </Grid>
 
         <!-- 4. Bottom Status Line -->
-        <DockPanel Grid.Row="3" Margin="2,8,2,0">
-            <TextBlock x:Name="FooterLeftText" FontSize="11.5" Opacity="0.72" />
-            <TextBlock x:Name="FooterRightText" DockPanel.Dock="Right" FontSize="11.5" Opacity="0.72" />
-        </DockPanel>
+        <Grid Grid.Row="3" Margin="2,8,2,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="FooterLeftText" Grid.Column="0" FontSize="11.5" Opacity="0.72" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="FooterRightText" Grid.Column="1" Margin="24,0,0,0" FontSize="11.5" Opacity="0.72" />
+        </Grid>
     </Grid>
 </Window>

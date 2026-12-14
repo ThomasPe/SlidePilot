@@ -329,6 +329,29 @@ public class EngineTests
         Assert.Equal(2, mag.EmptyCount);
         Assert.Equal(MagazineState.NeedsReview, mag.State);
     }
+
+    [Fact]
+    public async Task FreshMagazineAtSlot1_SyncsCounterWithoutMoving_AndTracksLastCalibratedAt()
+    {
+        using var env = new TestEnv();
+        Assert.Null(env.Engine.GetStatus().LastCalibratedAt);
+
+        // Simulate real DD6000 state after power-on (counter = 0) while magazine is physically at slot 1.
+        await env.Engine.ConnectAsync();
+        await env.Engine.DeviceCommandAsync((d, ct) => d.SetPositionCounterAsync(0, ct));
+        // If StartMagazine tried to physically step to slot 1 instead of syncing 0xD1 0x80, JamAt(1) would trigger.
+        env.Sim.JamAt.Add(1);
+        env.Sim.MagazineCapacity = 3;
+        var (order, mag) = env.NewMagazine(capacity: 3);
+
+        env.Engine.StartMagazine(order.Id, mag.Number);
+        await env.WaitIdleAsync();
+
+        Assert.Equal(3, mag.ScannedCount);
+        Assert.Equal(MagazineState.NeedsReview, mag.State);
+        Assert.Contains(1, env.Sim.JamAt); // Slot 1 was scanned in place without stepping into it.
+        Assert.NotNull(env.Engine.GetStatus().LastCalibratedAt);
+    }
 }
 
 public class StorageTests

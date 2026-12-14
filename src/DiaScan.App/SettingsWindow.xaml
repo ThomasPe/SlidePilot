@@ -25,7 +25,7 @@
                         <Grid Margin="0,0,0,10">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="120" />
+                                <ColumnDefinition Width="140" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="Erinnerung bei unbeantwortetem Stau (Minuten)" VerticalAlignment="Center" />
                             <TextBox x:Name="ReminderBox" Grid.Column="1" />
@@ -51,7 +51,7 @@
                         <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="120" />
+                                <ColumnDefinition Width="140" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="Neu kalibrieren nach Pause ab (Minuten)" VerticalAlignment="Center" />
                             <TextBox x:Name="RecalBox" Grid.Column="1" />
@@ -60,7 +60,7 @@
                         <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="120" />
+                                <ColumnDefinition Width="140" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="Nach N leeren Fächern in Folge stoppen (0 = aus)" VerticalAlignment="Center" />
                             <TextBox x:Name="ConsecEmptyBox" Grid.Column="1" />
@@ -69,7 +69,7 @@
                         <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="120" />
+                                <ColumnDefinition Width="140" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="Standard-JPEG-Qualität (1–100, Standard: 100)" VerticalAlignment="Center" />
                             <TextBox x:Name="JpegQualityDefaultBox" Grid.Column="1" />
@@ -78,7 +78,7 @@
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="120" />
+                                <ColumnDefinition Width="140" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="Mindestens freier Speicherplatz (GB)" VerticalAlignment="Center" />
                             <TextBox x:Name="MinFreeGbBox" Grid.Column="1" />
@@ -102,7 +102,7 @@
                         <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="120" />
+                                <ColumnDefinition Width="140" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="Standard-Stapelordner" VerticalAlignment="Center" />
                             <TextBox x:Name="BatchGroupBox" Grid.Column="1" />
@@ -111,7 +111,7 @@
                         <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="120" />
+                                <ColumnDefinition Width="140" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="HTTP-Port (für CLI, MCP &amp; Statusboard)" VerticalAlignment="Center" />
                             <TextBox x:Name="PortBox" Grid.Column="1" />

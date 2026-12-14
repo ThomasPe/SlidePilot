@@ -16,6 +16,8 @@ public interface IScannerDevice : IDisposable
     Task NextSlideAsync(CancellationToken ct);
     Task PreviousSlideAsync(CancellationToken ct);
     Task GoToSlideAsync(int position, CancellationToken ct);
+    /// <summary>Updates the scanner's internal slide counter (0xD1 0x80) without physically moving the magazine.</summary>
+    Task SetPositionCounterAsync(int position, CancellationToken ct);
     Task ReloadMagazineAsync(CancellationToken ct);
     /// <param name="calibrate">True: run a fresh dark/white calibration before this slide.</param>
     /// <param name="progress">Receives 0..1.</param>
@@ -44,6 +46,7 @@ public sealed class PieScannerAdapter(PieScannerDevice device) : IScannerDevice
     public Task NextSlideAsync(CancellationToken ct) => Move(() => device.NextSlideAsync(1, ct));
     public Task PreviousSlideAsync(CancellationToken ct) => Move(() => device.PreviousSlideAsync(1, ct));
     public Task GoToSlideAsync(int position, CancellationToken ct) => Move(() => device.GoToSlideAsync((ushort)position, ct));
+    public Task SetPositionCounterAsync(int position, CancellationToken ct) => Move(() => device.SetCurrentPositionAsync((ushort)position, ct));
     public Task ReloadMagazineAsync(CancellationToken ct) => Move(() => device.ReloadMagazineAsync(ct));
 
     public Task<ScannedSlideImage> ScanAsync(ScanSettings s, bool calibrate, IProgress<double>? progress, CancellationToken ct)
@@ -158,6 +161,8 @@ public sealed class SimulatedScanner : IScannerDevice
         ThrowIfJammed(position);
         return _inner.GoToSlideAsync(position, ct);
     }
+
+    public Task SetPositionCounterAsync(int position, CancellationToken ct) => _inner.SetPositionCounterAsync(position, ct);
 
     private void ThrowIfJammed(int position)
     {

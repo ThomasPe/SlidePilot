@@ -23,6 +23,8 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _uiTimer;
 
     private bool _allowClose;
+    private bool _loadingSettings;
+    private readonly string _localIp = GetLocalIp();
     private string? _lastLiveImageKey;
     private string? _selectedOrderId;
     private int? _selectedMagNumber;
@@ -38,6 +40,7 @@ public partial class MainWindow : Window
         INotifier notifier,
         Action requestExit)
     {
+        _loadingSettings = true;
         InitializeComponent();
         _settingsStore = settingsStore;
         _runInfo = runInfo;
@@ -88,15 +91,49 @@ public partial class MainWindow : Window
 
     private void ApplyDefaultsToQuickStart()
     {
+        _loadingSettings = true;
+        try
+        {
+            var d = _settingsStore.Current.Defaults;
+            CapacityBox.Text = Math.Clamp(_settingsStore.Current.DefaultCapacity, 1, 200).ToString();
+            SelectComboByTag(DpiCombo, d.Dpi.ToString());
+            SelectComboByTag(DustCombo, d.Dust.ToString());
+            JpegQualityBox.Text = Math.Clamp(d.JpegQuality, 1, 100).ToString();
+            ChkAutoExp.IsChecked = d.AutoExposure;
+            ChkAutoContrast.IsChecked = d.AutoContrast;
+            ChkAutoBalance.IsChecked = d.AutoBalance;
+            ChkAutoCrop.IsChecked = d.AutoCrop;
+            ChkKeepRaw.IsChecked = d.KeepRaw;
+        }
+        finally
+        {
+            _loadingSettings = false;
+        }
+    }
+
+    private void OnQuickStartSettingChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loadingSettings || !IsLoaded) return;
+        if (DpiCombo.SelectedItem is not ComboBoxItem dpiItem || DustCombo.SelectedItem is not ComboBoxItem dustItem) return;
+        if (!int.TryParse(dpiItem.Tag?.ToString(), out int dpi)) return;
+        if (!Enum.TryParse<DustLevel>(dustItem.Tag?.ToString(), out var dust)) return;
+
         var d = _settingsStore.Current.Defaults;
-        SelectComboByTag(DpiCombo, d.Dpi.ToString());
-        SelectComboByTag(DustCombo, d.Dust.ToString());
-        JpegQualityBox.Text = Math.Clamp(d.JpegQuality, 1, 100).ToString();
-        ChkAutoExp.IsChecked = d.AutoExposure;
-        ChkAutoContrast.IsChecked = d.AutoContrast;
-        ChkAutoBalance.IsChecked = d.AutoBalance;
-        ChkAutoCrop.IsChecked = d.AutoCrop;
-        ChkKeepRaw.IsChecked = d.KeepRaw;
+        d.Dpi = dpi;
+        d.Dust = dust;
+        d.AutoExposure = ChkAutoExp.IsChecked == true;
+        d.AutoContrast = ChkAutoContrast.IsChecked == true;
+        d.AutoBalance = ChkAutoBalance.IsChecked == true;
+        d.AutoCrop = ChkAutoCrop.IsChecked == true;
+        d.KeepRaw = ChkKeepRaw.IsChecked == true;
+
+        if (int.TryParse(JpegQualityBox.Text, out int q) && q is >= 1 and <= 100)
+            d.JpegQuality = q;
+        if (int.TryParse(CapacityBox.Text, out int cap) && cap is >= 1 and <= 200)
+            _settingsStore.Current.DefaultCapacity = cap;
+
+        try { _settingsStore.Save(); }
+        catch (IOException) { }
     }
 
     private void SuggestNextName()
@@ -109,7 +146,6 @@ public partial class MainWindow : Window
         RefreshLiveStatus();
         RefreshMagazineList();
         if (MainTabs.SelectedIndex == 2) RefreshLog();
-        UpdateFooter();
     }
 
     private void RefreshLiveStatus()
@@ -119,10 +155,11 @@ public partial class MainWindow : Window
         bool paused = s.State == EngineState.Paused;
 
         // Device pill & buttons
-        DeviceStatusText.Text = s.DeviceConnected ? s.DeviceName : "Scanner nicht verbunden";
+        DeviceStatusText.Text = s.DeviceConnected ? $"● Verbunden: {s.DeviceName}" : "● Nicht verbunden";
         DevicePill.Background = new SolidColorBrush(s.DeviceConnected
             ? (paused ? System.Windows.Media.Color.FromRgb(180, 110, 15) : System.Windows.Media.Color.FromRgb(28, 128, 72))
             : System.Windows.Media.Color.FromRgb(75, 85, 99));
+        BtnConnect.Visibility = s.DeviceConnected ? Visibility.Collapsed : Visibility.Visible;
         ScannerPosText.Text = s.State != EngineState.Idle ? $"Aktiv: Fach {s.Position}/{s.Capacity}" : "";
 
         BtnPrev.IsEnabled = !busy;
@@ -208,6 +245,8 @@ public partial class MainWindow : Window
                 }
             }
         }
+
+        UpdateFooter(s);
     }
 
     private void RefreshFilmstrip(Order order, Magazine mag)
@@ -297,14 +336,19 @@ public partial class MainWindow : Window
         LogTextBox.ScrollToEnd();
     }
 
-    private void UpdateFooter()
+    private void UpdateFooter(EngineStatus? status = null)
     {
         var s = _settingsStore.Current;
-        string lanHint = s.StatusboardInLan ? $" · Handy-Statusboard: http://{GetLocalIp()}:{s.Port}/status" : "";
+        var st = status ?? _engine.GetStatus();
+        string lanHint = s.StatusboardInLan ? $" · Handy-Statusboard: http://{_localIp}:{s.Port}/status" : "";
         string alertHint = !string.IsNullOrWhiteSpace(s.Engine.NtfyUrl) ? " · Handy-Push (ntfy) aktiv" : "";
         FooterLeftText.Text = $"API: {_runInfo.Url}{lanHint}{alertHint}";
+        FooterLeftText.ToolTip = FooterLeftText.Text;
+        string calText = st.LastCalibratedAt is { } cal
+            ? $"Kalibrierung: {cal.ToLocalTime():HH:mm}"
+            : "Kalibrierung: ausstehend";
         long mb = Process.GetCurrentProcess().WorkingSet64 / (1024 * 1024);
-        FooterRightText.Text = $"{(_runInfo.Simulator ? "SIMULATOR · " : "")}RAM: {mb} MB · Daten: {_runInfo.DataRoot}";
+        FooterRightText.Text = $"{(_runInfo.Simulator ? "SIMULATOR · " : "")}{calText} · RAM: {mb} MB · Daten: {_runInfo.DataRoot}";
     }
 
     // ---------------------------------------------------------------- actions
@@ -323,6 +367,7 @@ public partial class MainWindow : Window
 
             var scanSettings = ReadQuickStartSettings();
             _settingsStore.Current.Defaults = scanSettings.Clone();
+            _settingsStore.Current.DefaultCapacity = cap;
             _settingsStore.Save();
 
             string group = _settingsStore.Current.DefaultBatchGroup;
@@ -503,7 +548,7 @@ public partial class MainWindow : Window
         var win = new SettingsWindow(_settingsStore, _notifier) { Owner = this };
         if (win.ShowDialog() == true)
         {
-            JpegQualityBox.Text = Math.Clamp(_settingsStore.Current.Defaults.JpegQuality, 1, 100).ToString();
+            ApplyDefaultsToQuickStart();
             UpdateFooter();
             SuggestNextName();
         }
