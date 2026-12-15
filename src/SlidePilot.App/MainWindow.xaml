@@ -28,8 +28,27 @@
                     <Button x:Name="BtnPrev" Content="◀ Zurück" Click="OnPrevSlide" Padding="8,4" Margin="0,0,4,0" ToolTip="Ein Fach zurückfahren" />
                     <Button x:Name="BtnNext" Content="Vor ▶" Click="OnNextSlide" Padding="8,4" Margin="0,0,8,0" ToolTip="Ein Fach vorfahren" />
                     <TextBlock Text="Fach:" VerticalAlignment="Center" Opacity="0.8" Margin="0,0,4,0" />
-                    <TextBox x:Name="GotoPosBox" Width="82" VerticalContentAlignment="Center" Text="1" Margin="0,0,4,0"
-                             ToolTip="Zeigt die aktuelle Scanner-Position (0xDD). Zum Ändern neue Nummer eintippen und „Gehe zu“ (fahren) oder „Setzen“ (nur Zähler korrigieren) klicken." />
+                    <Border x:Name="PosSpinnerBorder" Width="74" Height="30" Margin="0,0,4,0" CornerRadius="4" BorderThickness="1"
+                            BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
+                            Background="{DynamicResource ControlFillColorDefaultBrush}"
+                            ToolTip="Zeigt die aktuelle Scanner-Position (0xDD). Per Pfeilen, Mausrad oder Eingabe ändern und „Gehe zu“ (fahren) oder „Setzen“ (nur Zähler) klicken.">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="22" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="GotoPosBox" Grid.Column="0" Style="{StaticResource InlineNumericTextBox}" Text="1"
+                                     PreviewKeyDown="OnGotoPosKeyDown" PreviewMouseWheel="OnGotoPosWheel" />
+                            <Grid Grid.Column="1" Margin="0,1,1,1">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="*" />
+                                    <RowDefinition Height="*" />
+                                </Grid.RowDefinitions>
+                                <RepeatButton Grid.Row="0" Content="▲" Style="{StaticResource SpinRepeatButton}" Click="OnPosStepUp" ToolTip="Fachnummer +1" />
+                                <RepeatButton Grid.Row="1" Content="▼" Style="{StaticResource SpinRepeatButton}" Click="OnPosStepDown" ToolTip="Fachnummer −1" />
+                            </Grid>
+                        </Grid>
+                    </Border>
                     <Button x:Name="BtnGoto" Content="Gehe zu" Click="OnGotoSlide" Padding="8,4" Margin="0,0,4,0" ToolTip="Bewegt das Magazin physisch schrittweise zur angegebenen Fachnummer" />
                     <Button x:Name="BtnSetPos" Content="Setzen" Click="OnSetPositionCounter" Padding="8,4" Margin="0,0,6,0" ToolTip="Korrigiert nur den internen Zähler im Scanner (0xD1 0x80), ohne das Magazin zu bewegen (DigitDia 6000: 1–100)" />
                     <Button x:Name="BtnReload" Content="Neu laden" Click="OnReloadMagazine" Padding="8,4" Margin="0,0,6,0" ToolTip="Magazin neu einziehen / zurücksetzen" />

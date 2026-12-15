@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -187,7 +188,7 @@ public partial class MainWindow : Window
         BtnConnect.Visibility = s.DeviceConnected ? Visibility.Collapsed : Visibility.Visible;
 
         int? displayPos = s.State != EngineState.Idle ? s.Position : (s.DeviceConnected ? s.ScannerPosition : null);
-        if (displayPos is { } dp && dp != _lastSyncedPos && !GotoPosBox.IsKeyboardFocusWithin)
+        if (displayPos is { } dp && dp != _lastSyncedPos && !PosSpinnerBorder.IsKeyboardFocusWithin)
         {
             GotoPosBox.Text = dp.ToString();
             _lastSyncedPos = dp;
@@ -195,7 +196,7 @@ public partial class MainWindow : Window
 
         BtnPrev.IsEnabled = !busy;
         BtnNext.IsEnabled = !busy;
-        GotoPosBox.IsEnabled = !busy;
+        PosSpinnerBorder.IsEnabled = !busy;
         BtnGoto.IsEnabled = !busy;
         BtnSetPos.IsEnabled = !busy;
         BtnReload.IsEnabled = !busy;
@@ -575,6 +576,29 @@ public partial class MainWindow : Window
     private async void OnPrevSlide(object sender, RoutedEventArgs e) => await RunDeviceCommand((d, ct) => d.PreviousSlideAsync(ct));
     private async void OnNextSlide(object sender, RoutedEventArgs e) => await RunDeviceCommand((d, ct) => d.NextSlideAsync(ct));
     private async void OnReloadMagazine(object sender, RoutedEventArgs e) => await RunDeviceCommand((d, ct) => d.ReloadMagazineAsync(ct));
+
+    private void OnPosStepUp(object sender, RoutedEventArgs e) => AdjustGotoPos(+1);
+    private void OnPosStepDown(object sender, RoutedEventArgs e) => AdjustGotoPos(-1);
+
+    private void OnGotoPosKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (e.Key == Key.Up) { AdjustGotoPos(+1); e.Handled = true; }
+        else if (e.Key == Key.Down) { AdjustGotoPos(-1); e.Handled = true; }
+    }
+
+    private void OnGotoPosWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (e.Delta == 0) return;
+        AdjustGotoPos(e.Delta > 0 ? +1 : -1);
+        e.Handled = true;
+    }
+
+    private void AdjustGotoPos(int delta)
+    {
+        int cur = int.TryParse(GotoPosBox.Text, out int v) ? v : (_lastSyncedPos ?? 1);
+        int next = Math.Clamp(cur + delta, 1, 200);
+        GotoPosBox.Text = next.ToString();
+    }
 
     private async void OnGotoSlide(object sender, RoutedEventArgs e)
     {
