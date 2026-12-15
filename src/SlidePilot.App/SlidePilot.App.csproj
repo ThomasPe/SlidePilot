@@ -9,9 +9,13 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>SlidePilot</AssemblyName>
     <RootNamespace>SlidePilot.App</RootNamespace>
+    <ApplicationIcon>Assets\SlidePilot.ico</ApplicationIcon>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
   </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets\SlidePilot.ico" />
+  </ItemGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>

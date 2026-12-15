@@ -1,4 +1,6 @@
 using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.IO;
 using System.Media;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -25,9 +27,9 @@ public sealed partial class DesktopAlertService : INotifier, IDisposable
     public DesktopAlertService(EngineOptions options, Action onOpenWindow, Action onExit)
     {
         _options = options;
-        _iconIdle = CreateSlideIcon(Color.FromArgb(42, 128, 224));
-        _iconScan = CreateSlideIcon(Color.FromArgb(34, 168, 92));
-        _iconAlert = CreateSlideIcon(Color.FromArgb(230, 145, 25));
+        _iconIdle = CreateTrayIcon(badge: null);
+        _iconScan = CreateTrayIcon(badge: Color.FromArgb(34, 197, 94));
+        _iconAlert = CreateTrayIcon(badge: Color.FromArgb(245, 158, 11));
 
         var menu = new WinForms.ContextMenuStrip();
         menu.Items.Add("SlidePilot öffnen", null, (_, _) => onOpenWindow());
@@ -116,7 +118,44 @@ public sealed partial class DesktopAlertService : INotifier, IDisposable
         return Task.CompletedTask;
     }
 
-    private static Icon CreateSlideIcon(Color accent)
+    private static Icon CreateTrayIcon(Color? badge)
+    {
+        try
+        {
+            var res = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/Assets/SlidePilot.ico", UriKind.Absolute));
+            if (res is not null)
+            {
+                using var icoStream = res.Stream;
+                using var baseIcon = new Icon(icoStream, 32, 32);
+                if (badge is null) return (Icon)baseIcon.Clone();
+
+                using var bmp = baseIcon.ToBitmap();
+                using var g = Graphics.FromImage(bmp);
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                const int d = 12;
+                int x = bmp.Width - d - 1, y = bmp.Height - d - 1;
+                using var ring = new SolidBrush(Color.FromArgb(240, 15, 23, 42));
+                using var dot = new SolidBrush(badge.Value);
+                g.FillEllipse(ring, x - 2, y - 2, d + 4, d + 4);
+                g.FillEllipse(dot, x, y, d, d);
+
+                nint hIcon = bmp.GetHicon();
+                try
+                {
+                    using var tmp = Icon.FromHandle(hIcon);
+                    return (Icon)tmp.Clone();
+                }
+                finally { DestroyIcon(hIcon); }
+            }
+        }
+        catch (Exception)
+        {
+            // Fallback to minimal drawn icon below.
+        }
+        return CreateFallbackIcon(badge ?? Color.FromArgb(42, 128, 224));
+    }
+
+    private static Icon CreateFallbackIcon(Color accent)
     {
         using var bmp = new Bitmap(32, 32);
         using var g = Graphics.FromImage(bmp);

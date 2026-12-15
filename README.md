@@ -1,8 +1,14 @@
-# SlidePilot
+<p align="center">
+  <img src="assets/slidepilot-logo.png" alt="SlidePilot Logo" width="128" height="128" />
+</p>
 
-[![CI](https://github.com/ThomasPe/SlidePilot/actions/workflows/ci.yml/badge.svg)](https://github.com/ThomasPe/SlidePilot/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![.NET 10](https://img.shields.io/badge/.NET-10.0-purple.svg)](https://dotnet.microsoft.com/)
+<h1 align="center">SlidePilot</h1>
+
+<p align="center">
+  <a href="https://github.com/ThomasPe/SlidePilot/actions/workflows/ci.yml"><img src="https://github.com/ThomasPe/SlidePilot/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT" /></a>
+  <a href="https://dotnet.microsoft.com/"><img src="https://img.shields.io/badge/.NET-10.0-purple.svg" alt=".NET 10" /></a>
+</p>
 
 **SlidePilot** is a fast, lightweight, open-source Windows desktop app, CLI, and MCP server for unattended batch scanning of 35mm slide magazines on **Reflecta DigitDia** and **Pacific Image Electronics (PIE)** USB scanners — built as a modern, native 64-bit replacement for CyberView X.
 

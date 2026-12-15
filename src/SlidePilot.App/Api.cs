@@ -37,7 +37,7 @@ public static class Api
 
     /// <summary>Paths other devices in the network may read. Everything else is loopback only.</summary>
     public static bool IsPublic(PathString path) =>
-        path == "/status" || path == "/api/status" || path == "/api/status/bild";
+        path == "/status" || path == "/api/status" || path == "/api/status/bild" || path == "/favicon.ico";
 
     public static StatusDto BuildStatus(ScanEngine engine, OrderStore store)
     {
@@ -54,6 +54,15 @@ public static class Api
     public static void Map(WebApplication app)
     {
         app.MapGet("/", () => Results.Redirect("/status"));
+        app.MapGet("/favicon.ico", () =>
+        {
+            var res = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/Assets/SlidePilot.ico", UriKind.Absolute));
+            if (res is null) return Results.NotFound();
+            using var s = res.Stream;
+            using var ms = new MemoryStream();
+            s.CopyTo(ms);
+            return Results.File(ms.ToArray(), "image/x-icon");
+        });
         app.MapGet("/status", () => Results.Content(Statusboard.Html, "text/html; charset=utf-8"));
         app.MapGet("/api/status", (ScanEngine engine, OrderStore store) => BuildStatus(engine, store));
         app.MapGet("/api/status/bild", (ScanEngine engine, OrderStore store) =>
