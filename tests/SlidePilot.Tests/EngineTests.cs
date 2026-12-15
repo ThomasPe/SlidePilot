@@ -336,9 +336,10 @@ public class EngineTests
         using var env = new TestEnv();
         Assert.Null(env.Engine.GetStatus().LastCalibratedAt);
 
-        // Simulate real DD6000 state after power-on (counter = 0) while magazine is physically at slot 1.
+        // Simulate leftover counter (slot 4) from a previous tray while a fresh magazine is physically at slot 1.
         await env.Engine.ConnectAsync();
-        await env.Engine.DeviceCommandAsync((d, ct) => d.SetPositionCounterAsync(0, ct));
+        await env.Engine.DeviceCommandAsync((d, ct) => d.SetPositionCounterAsync(4, ct));
+        Assert.Equal(4, env.Engine.GetStatus().ScannerPosition);
         // If StartMagazine tried to physically step to slot 1 instead of syncing 0xD1 0x80, JamAt(1) would trigger.
         env.Sim.JamAt.Add(1);
         env.Sim.MagazineCapacity = 3;
@@ -422,6 +423,24 @@ public class EngineTests
         Assert.Equal(6, mag.ScannedCount);
         Assert.True(File.Exists(env.Store.JpegPath(order, mag, 5)));
         Assert.True(File.Exists(env.Store.JpegPath(order, mag, 6)));
+    }
+
+    [Fact]
+    public async Task OneBasedSlot100_MapsToZeroBasedWireIndex99_AndReadsBackAs100()
+    {
+        using var env = new TestEnv();
+        env.Sim.MagazineCapacity = 100;
+        await env.Engine.ConnectAsync();
+
+        // Fresh power-on: wire 0 -> slot 1.
+        Assert.Equal(1, env.Engine.GetStatus().ScannerPosition);
+
+        // Set slot 99 -> wire 98 -> advance 1 -> wire 99 -> reads back as slot 100!
+        var st99 = await env.Engine.DeviceCommandAsync((d, ct) => d.SetPositionCounterAsync(99, ct));
+        Assert.Equal(99, st99.CurrentSlide);
+        var st100 = await env.Engine.DeviceCommandAsync((d, ct) => d.NextSlideAsync(ct));
+        Assert.Equal(100, st100.CurrentSlide);
+        Assert.Equal(100, env.Engine.GetStatus().ScannerPosition);
     }
 }
 

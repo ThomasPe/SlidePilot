@@ -188,16 +188,18 @@ public sealed class PieScannerDevice : IDisposable
 
     /// <summary>
     /// Sets the scanner's internal slide index counter via 0xD1 action 0x80 without moving the magazine physically.
+    /// Converts 1-based <paramref name="slideIndex"/> (1..100) to the scanner's 0-based wire counter (0..99).
     /// </summary>
     public async Task<ScannerStatus> SetCurrentPositionAsync(ushort slideIndex, CancellationToken ct = default)
     {
+        ushort wireIndex = slideIndex > 0 ? (ushort)(slideIndex - 1) : (ushort)0;
         await _busLock.WaitAsync(ct);
         try
         {
             return await Task.Run(() =>
             {
                 _scsi.WaitUnitReady(ct: ct);
-                _scsi.SendControlActionD1(0x80, slideIndex, 0, ct);
+                _scsi.SendControlActionD1(0x80, wireIndex, 0, ct);
                 _scsi.WaitUnitReady(ct: ct);
                 return _scsi.GetControlStatus(ct);
             }, ct);

@@ -13,7 +13,7 @@ public sealed record ScannerModelProfile(
     bool HasInfraredChannel,
     bool InvertStepDirection,
     int DefaultRotationDegrees = 0,
-    int MaxReportedSlideIndex = 99);
+    int MaxReportedSlideIndex = 100);
 
 /// <summary>
 /// Multi-model registry for Reflecta / Pacific Image Electronics USB scanners.

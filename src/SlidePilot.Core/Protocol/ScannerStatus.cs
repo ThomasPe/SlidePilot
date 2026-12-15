@@ -8,13 +8,19 @@ namespace SlidePilot.Core.Protocol;
 /// </summary>
 public sealed record ScannerStatus(
     ushort ButtonState,
-    byte CurrentSlideIndex,
+    byte RawSlideIndex,
     byte MagazineStatus,
     byte SlideLoadedFlag,
     byte StatusFlags,
     byte[] RawBytes)
 {
     public const int ExpectedLength = 12;
+
+    /// <summary>
+    /// 1-based slide slot number (1..100). Verified live on Reflecta DigitDia 6000 FW 1.16:
+    /// the scanner firmware stores a 0-based counter (0..99) in 0xDD[2], where 0 = slot 1 and 99 = slot 100.
+    /// </summary>
+    public int CurrentSlideIndex => RawSlideIndex + 1;
 
     /// <summary>(buf[6] & 0x07) == 5 indicates DigitDia slide feeder ready for 0xD1 transport commands.</summary>
     public bool IsSlideFeederReady => (StatusFlags & 0x07) == 5;
@@ -39,7 +45,7 @@ public sealed record ScannerStatus(
 
         return new ScannerStatus(
             ButtonState: BinaryPrimitives.ReadUInt16LittleEndian(data.Slice(0, 2)),
-            CurrentSlideIndex: data[2],
+            RawSlideIndex: data[2],
             MagazineStatus: data[3],
             SlideLoadedFlag: data[4],
             StatusFlags: data[6],

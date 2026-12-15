@@ -256,7 +256,7 @@ Every single slide/magazine button in CyberView X maps directly to **`0xDD` (Sta
 * **CDB**: `DD 00 00 00 0C 00`
 * **Observed Byte Map**:
   * `[0..1]` (`u16_le`): Button / event state (`1` = flag `0x01`, `2` = flag `0x20`)
-  * `[2]` (`u8`): **Current Slide Index** (`cmd 12`) — **live-verified quirk on DigitDia 6000 FW 1.16**: saturates at `99` (`0x63`) even when `0xD1 0x04` physically advances cleanly to slot 100! Hosts scanning 100-slide magazines must not treat `0xDD[2] == 99` after advancing from 99→100 as a jam.
+  * `[2]` (`u8`): **Current Slide Index (0-based: `0..99` → slots `1..100`)** (`cmd 12`) — **live-verified on DigitDia 6000 FW 1.16**: firmware stores a 0-based counter `0..99` (saturating at `99` = slot 100). Fresh power-on / `0xD1 0x40` sets `0` (slot 1); `0xD1 0x80` (`SetFilmIndex`) also takes a 0-based index (`slot - 1`), so CyberView X and SlidePilot map wire `0..99` ↔ UI slots `1..100`.
   * `[3]` (`u8`): **Magazine / Feeder Status** (`cmd 15`)
   * `[4]` (`u8`): **Slide Loaded / Hardware State** (`cmd 13`)
   * `[6]` (`u8`): **Status Flags**:

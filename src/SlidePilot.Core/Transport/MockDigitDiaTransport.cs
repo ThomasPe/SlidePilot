@@ -31,7 +31,7 @@ public sealed class MockDigitDiaTransport : IUsbBridgeTransport
     private uint _pendingBulkLen;
 
     // Simulated hardware state
-    private int _currentSlide = 1;
+    private int _currentSlide = 0; // 0-based wire counter (0..99 -> 1-based slots 1..100)
     private bool _slideLoaded = true;
     private ushort _focusPos = 128;
     private ushort _scanDpi = 250;
@@ -54,8 +54,8 @@ public sealed class MockDigitDiaTransport : IUsbBridgeTransport
     public string DevicePath => @"\\.\MockDigitDia6000";
     public ushort VendorId => 0x05E3;
     public ushort ProductId => 0x0142;
-    /// <summary>Maximum slide index reported in 0xDD[2] before saturating (verified live on DigitDia 6000 FW 1.16: 99).</summary>
-    public int MaxReportedSlideIndex { get; set; } = 99;
+    /// <summary>Maximum 1-based slide index reported by 0xDD[2]+1 before saturating (100 on DigitDia 6000: wire 0..99).</summary>
+    public int MaxReportedSlideIndex { get; set; } = 100;
 
     /// <summary>Simulated physical scanner button value returned in 0xDD[0..1] (1 = SCAN button, 2 = secondary). Cleared after read if auto-clear is true.</summary>
     public ushort SimulatedButtonState { get; set; }
@@ -257,10 +257,11 @@ public sealed class MockDigitDiaTransport : IUsbBridgeTransport
             case 0xDD: // GET_CONTROL_BIT_LIST (12 bytes)
                 _dataInBuf = new byte[12];
                 BinaryPrimitives.WriteUInt16LittleEndian(_dataInBuf.AsSpan(0, 2), SimulatedButtonState);
-                _dataInBuf[2] = (byte)Math.Min(_currentSlide, MaxReportedSlideIndex);
+                int maxWire = Math.Max(0, MaxReportedSlideIndex - 1);
+                _dataInBuf[2] = (byte)Math.Min(_currentSlide, maxWire);
                 _dataInBuf[3] = 0x01;
                 _dataInBuf[4] = _slideLoaded ? (byte)1 : (byte)0;
-                _dataInBuf[6] = (byte)(0x05 | (_currentSlide >= _magazineCapacity ? 0x20 : 0x00)); // feeder ready (5) + last frame bit
+                _dataInBuf[6] = (byte)(0x05 | (_currentSlide >= _magazineCapacity - 1 ? 0x20 : 0x00)); // feeder ready (5) + last frame bit
                 _dataInPos = 0;
                 _state = BridgeState.DataIn;
                 break;
@@ -361,11 +362,11 @@ public sealed class MockDigitDiaTransport : IUsbBridgeTransport
             {
                 case 0x02: _slideLoaded = false; break;                                                // Eject Left
                 case 0x03: _slideLoaded = true; break;                                                 // Eject/Load Right
-                case 0x04: _currentSlide = Math.Min(_magazineCapacity, _currentSlide + Math.Max(1, (int)param)); break; // Next Slide (verified on DD6000)
-                case 0x05: _currentSlide = Math.Max(0, _currentSlide - Math.Max(1, (int)param)); break;                 // Prev Slide (verified on DD6000)
-                case 0x10: _focusPos = param; break;                                                   // Focus
-                case 0x40: _currentSlide = 1; _slideLoaded = true; break;                              // Reset / Reload Magazine
-                case 0x80: _currentSlide = Math.Clamp((int)param, 0, _magazineCapacity); break;        // Set Current Position counter (does not physically move magazine)
+                case 0x04: _currentSlide = Math.Min(_magazineCapacity - 1, _currentSlide + Math.Max(1, (int)param)); break; // Next Slide (0-based wire counter)
+                case 0x05: _currentSlide = Math.Max(0, _currentSlide - Math.Max(1, (int)param)); break;                     // Prev Slide (0-based wire counter)
+                case 0x10: _focusPos = param; break;                                                                        // Focus
+                case 0x40: _currentSlide = 0; _slideLoaded = true; break;                                                   // Reset / Reload Magazine -> slot 1 (wire 0)
+                case 0x80: _currentSlide = Math.Clamp((int)param, 0, Math.Max(0, MaxReportedSlideIndex - 1)); break;        // Set Current Position counter (0-based wire 0..99)
             }
         }
         else if (op == 0x15 && _dataOutBuf.Length >= 16)

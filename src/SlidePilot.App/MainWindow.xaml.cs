@@ -482,8 +482,8 @@ public partial class MainWindow : Window
     {
         if (scannerPos is { } sp && sp >= 1 && sp <= mag.Capacity)
         {
-            // DigitDia 6000 saturates 0xDD[2] at 99; if slot 99 is already scanned and slot 100+ is open, target the open slot.
-            if (sp >= 99 && mag.Slide(sp).State == SlideState.Scanned && mag.FirstOpenPosition() is { } open && open > sp)
+            // If firmware counter saturated at 100 on a >100 tray and slot 100 is already scanned, pick the next open slot.
+            if (sp >= 100 && mag.Slide(sp).State == SlideState.Scanned && mag.FirstOpenPosition() is { } open && open > sp)
                 return open;
             return sp;
         }
@@ -539,7 +539,7 @@ public partial class MainWindow : Window
     {
         if (!int.TryParse(GotoPosBox.Text, out int pos) || pos is < 1 or > 200)
         {
-            ShowError("Ungültiges Fach", "Bitte eine Fachnummer zwischen 1 und 200 eingeben (DigitDia 6000: 1–99).");
+            ShowError("Ungültiges Fach", "Bitte eine Fachnummer zwischen 1 und 200 eingeben (DigitDia 6000: 1–100).");
             return;
         }
         _lastSyncedPos = null;
