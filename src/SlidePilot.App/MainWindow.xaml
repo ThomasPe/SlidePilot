@@ -218,6 +218,7 @@
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
@@ -244,9 +245,14 @@
                                     <Button x:Name="BtnStop" Content="Stopp" Click="OnStop" Padding="14,6" IsEnabled="False" />
                                 </StackPanel>
 
-                                <ProgressBar x:Name="LiveProgressBar" Grid.Row="1" Grid.ColumnSpan="3" Height="10" Maximum="100" Value="0" Margin="0,10,0,6" />
+                                <Border x:Name="CalibBanner" Grid.Row="1" Grid.ColumnSpan="3" Visibility="Collapsed"
+                                        CornerRadius="6" Padding="10,5" Margin="0,8,0,0" BorderThickness="1">
+                                    <TextBlock x:Name="CalibBannerText" FontSize="12.5" FontWeight="SemiBold" Foreground="White" TextWrapping="Wrap" />
+                                </Border>
 
-                                <Grid Grid.Row="2" Grid.ColumnSpan="3">
+                                <ProgressBar x:Name="LiveProgressBar" Grid.Row="2" Grid.ColumnSpan="3" Height="10" Maximum="100" Value="0" Margin="0,10,0,6" />
+
+                                <Grid Grid.Row="3" Grid.ColumnSpan="3">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />

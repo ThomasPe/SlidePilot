@@ -7,6 +7,9 @@ namespace SlidePilot.Engine;
 
 public sealed record DeviceStatus(int CurrentSlide, bool FeederReady, bool LastFrame, string RawHex, int ButtonState = 0);
 
+/// <summary>Progress update emitted during a single slide scan (calibration phase + line streaming).</summary>
+public readonly record struct ScanStepProgress(double Fraction, bool IsCalibrating = false);
+
 /// <summary>What the scan engine needs from a scanner. Keeps the engine independent of USB and testable.</summary>
 public interface IScannerDevice : IDisposable
 {
@@ -22,8 +25,8 @@ public interface IScannerDevice : IDisposable
     Task SetPositionCounterAsync(int position, CancellationToken ct);
     Task ReloadMagazineAsync(CancellationToken ct);
     /// <param name="calibrate">True: run a fresh dark/white calibration before this slide.</param>
-    /// <param name="progress">Receives 0..1.</param>
-    Task<ScannedSlideImage> ScanAsync(ScanSettings settings, bool calibrate, IProgress<double>? progress, CancellationToken ct);
+    /// <param name="progress">Receives scan/calibration progress.</param>
+    Task<ScannedSlideImage> ScanAsync(ScanSettings settings, bool calibrate, IProgress<ScanStepProgress>? progress, CancellationToken ct);
 }
 
 public interface IDeviceFactory
@@ -52,7 +55,7 @@ public sealed class PieScannerAdapter(PieScannerDevice device) : IScannerDevice
     public Task SetPositionCounterAsync(int position, CancellationToken ct) => Move(() => device.SetCurrentPositionAsync((ushort)position, ct));
     public Task ReloadMagazineAsync(CancellationToken ct) => Move(() => device.ReloadMagazineAsync(ct));
 
-    public Task<ScannedSlideImage> ScanAsync(ScanSettings s, bool calibrate, IProgress<double>? progress, CancellationToken ct)
+    public Task<ScannedSlideImage> ScanAsync(ScanSettings s, bool calibrate, IProgress<ScanStepProgress>? progress, CancellationToken ct)
     {
         if (calibrate) device.ClearCachedCalibration();
         var request = new ScanRequest(
@@ -63,7 +66,9 @@ public sealed class PieScannerAdapter(PieScannerDevice device) : IScannerDevice
             AreaInches: ScanRectInches.FullSquareMount,
             // Calibrates when no cached table exists and reuses it otherwise.
             Calibration: CalibrationMode.CalibrateOncePerBatch);
-        IProgress<ScanProgress>? p = progress is null ? null : new DirectProgress<ScanProgress>(x => progress.Report(x.Fraction));
+        IProgress<ScanProgress>? p = progress is null
+            ? null
+            : new DirectProgress<ScanProgress>(x => progress.Report(new ScanStepProgress(x.Fraction, x.IsCalibrating)));
         return device.ScanSlideAsync(request, p, ct);
     }
 
@@ -188,10 +193,12 @@ public sealed class SimulatedScanner : IScannerDevice
         }
     }
 
-    public async Task<ScannedSlideImage> ScanAsync(ScanSettings settings, bool calibrate, IProgress<double>? progress, CancellationToken ct)
+    public async Task<ScannedSlideImage> ScanAsync(ScanSettings settings, bool calibrate, IProgress<ScanStepProgress>? progress, CancellationToken ct)
     {
         var st = await _inner.GetStatusAsync(ct);
         int pos = st.CurrentSlide;
+
+        if (calibrate) progress?.Report(new ScanStepProgress(0.0, IsCalibrating: true));
 
         var small = settings.Clone();
         small.Dpi = _options.Dpi;
@@ -201,7 +208,7 @@ public sealed class SimulatedScanner : IScannerDevice
         for (int i = 1; i <= steps; i++)
         {
             await Task.Delay(_options.SlideDelay / steps, ct);
-            progress?.Report((double)i / steps);
+            progress?.Report(new ScanStepProgress((double)i / steps, IsCalibrating: false));
             bool fail;
             lock (_options) fail = i == steps / 2 + 1 && _options.ScanErrorAt.Remove(pos);
             if (fail) throw new IOException($"Simulierter Lesefehler in Fach {pos}.");

@@ -9,7 +9,7 @@ public sealed record StatusDto(
     string State, string PauseReason, string Message, string? OrderId, string? Customer, int? MagazineNumber, string? Magazine,
     int Position, int Capacity, int Scanned, int Empty, double SlideProgress, DateTimeOffset? FinishAt, int? RemainingMinutes,
     double? SecondsPerSlide, bool DeviceConnected, string Device, bool Simulator, int OrderDone, int OrderTotal,
-    int? LastPosition, DateTimeOffset? LastCalibratedAt, int? ScannerPosition, DateTimeOffset Time);
+    int? LastPosition, DateTimeOffset? LastCalibratedAt, int? ScannerPosition, bool IsCalibrating, string? PendingCalibrationReason, DateTimeOffset Time);
 
 public sealed record NewOrderRequest(string Customer, int? Dpi);
 public sealed record NewMagazineRequest(string Name, int Capacity);
@@ -48,7 +48,7 @@ public static class Api
             s.State.ToString(), s.PauseReason.ToString(), s.Message, s.OrderId, s.Customer, s.MagazineNumber, s.MagazineName,
             s.Position, s.Capacity, s.Scanned, s.Empty, Math.Round(s.SlideProgress, 2), s.FinishAt, minutes,
             s.SecondsPerSlide, s.DeviceConnected, s.DeviceName, s.Simulator, order?.HandledSlots ?? 0, order?.TotalSlots ?? 0,
-            s.LastScannedPosition, s.LastCalibratedAt, s.ScannerPosition, DateTimeOffset.Now);
+            s.LastScannedPosition, s.LastCalibratedAt, s.ScannerPosition, s.IsCalibrating, s.PendingCalibrationReason, DateTimeOffset.Now);
     }
 
     public static void Map(WebApplication app)
@@ -353,7 +353,7 @@ public static class Statusboard
           try {
             const s = await (await fetch("/api/status", {cache: "no-store"})).json();
             const run = s.state === "Scanning", pause = s.state === "Paused";
-            $("badge").textContent = run ? "läuft" : pause ? "PAUSIERT – Eingriff nötig" : "bereit";
+            $("badge").textContent = s.isCalibrating ? "kalibriert…" : run ? "läuft" : pause ? "PAUSIERT – Eingriff nötig" : "bereit";
             $("badge").className = "badge" + (run ? " run" : pause ? " pause" : "");
             $("alert").hidden = !(pause && s.message);
             $("alert").textContent = s.message || "";

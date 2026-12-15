@@ -5,7 +5,7 @@ using SlidePilot.Core.Transport;
 
 namespace SlidePilot.Core.Models;
 
-public readonly record struct ScanProgress(int CompletedRows, int TotalRows, string Stage)
+public readonly record struct ScanProgress(int CompletedRows, int TotalRows, string Stage, bool IsCalibrating = false)
 {
     public double Fraction => TotalRows > 0 ? Math.Clamp((double)CompletedRows / TotalRows, 0.0, 1.0) : 0.0;
 }
@@ -450,12 +450,17 @@ public sealed class PieScannerDevice : IDisposable
         bool scanStarted = false;
         try
         {
+            if (runHardwareCalLines)
+            {
+                progress?.Report(new ScanProgress(0, 100, "Kalibrierung läuft…", IsCalibrating: true));
+            }
             bool mustCalibrate = _scsi.ScanStart(ct);
             scanStarted = true;
             _scsi.WaitUnitReady(ct: ct);
 
             if ((runHardwareCalLines || mustCalibrate) && calDesc.WidthPx > 0 && calDesc.LineCount > 0)
             {
+                progress?.Report(new ScanProgress(20, 100, "Kalibrierung läuft…", IsCalibrating: true));
                 var phase1Cal = _scsi.ReadCalibrationInfoD7(ct);
                 _log?.Invoke($"D7 CalInfo (phase1): IT=[{string.Join(",", phase1Cal.IntegrationTime)}] Gain=[{string.Join(",", phase1Cal.Gain)}] ADC=[{string.Join(",", phase1Cal.AdcOffset)}] Light=0x{phase1Cal.Light:X2} InsertState={insertState}");
                 _scsi.WriteGainOffsetDc(phase1Cal.BuildDcPayload(req.MultiExposure, insertState: insertState), ct);
@@ -562,7 +567,7 @@ public sealed class PieScannerDevice : IDisposable
     {
         // Verified live on DigitDia 6000 FW 1.16 & SANE pieusb:
         // Read first 4 shading lines -> WaitUnitReady -> read remaining (nLines*4 - 4) lines, then compute mean-normalized Q4.12 gains.
-        progress?.Report(new ScanProgress(20, 100, $"Reading {desc.LineCount} shading calibration lines..."));
+        progress?.Report(new ScanProgress(50, 100, $"Reading {desc.LineCount} shading calibration lines...", IsCalibrating: true));
         int widthPx = desc.WidthPx;
         int bytesPerLine = 2 + widthPx * 2;
         int totalChLines = desc.LineCount * 4;

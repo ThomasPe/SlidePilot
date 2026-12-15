@@ -442,6 +442,29 @@ public class EngineTests
         Assert.Equal(100, st100.CurrentSlide);
         Assert.Equal(100, env.Engine.GetStatus().ScannerPosition);
     }
+
+    [Fact]
+    public async Task CalibrationStatus_ReportsPendingBeforeScan_AndRunningDuringCalibration()
+    {
+        using var env = new TestEnv();
+        bool sawCalibrating = false;
+        env.Engine.Changed += () => { if (env.Engine.GetStatus().IsCalibrating) sawCalibrating = true; };
+
+        await env.Engine.ConnectAsync();
+        Assert.Equal("Erstkalibrierung", env.Engine.GetStatus().PendingCalibrationReason);
+
+        env.Sim.MagazineCapacity = 1;
+        var (order, mag) = env.NewMagazine(capacity: 1);
+        env.Engine.StartMagazine(order.Id, mag.Number);
+        await env.WaitIdleAsync();
+
+        Assert.True(sawCalibrating);
+        Assert.False(env.Engine.GetStatus().IsCalibrating);
+        Assert.Null(env.Engine.GetStatus().PendingCalibrationReason);
+
+        env.Engine.RequestCalibration();
+        Assert.Equal("Manuell angefordert", env.Engine.GetStatus().PendingCalibrationReason);
+    }
 }
 
 public class StorageTests

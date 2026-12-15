@@ -38,7 +38,10 @@ public sealed record EngineStatus(
     bool Simulator,
     int? LastScannedPosition,
     DateTimeOffset? LastCalibratedAt = null,
-    int? ScannerPosition = null);
+    int? ScannerPosition = null,
+    bool IsCalibrating = false,
+    string? PendingCalibrationReason = null,
+    string? CalibratedKey = null);
 
 /// <summary>The scan failed twice on the same slide while the scanner still answers.</summary>
 public sealed class ScanFailedException(string message, Exception inner) : Exception(message, inner);
@@ -63,6 +66,7 @@ public sealed class ScanEngine : IDisposable
     private string? _calibratedKey;
     private string? _calibrationRequest;
     private DateTimeOffset? _lastCalibratedAt;
+    private bool _isCalibrating;
     private int? _scannerPosition;
     /// <summary>Slot the engine last moved to itself. Only used when <see cref="EngineOptions.VerifyPosition"/> is off.</summary>
     private int? _assumedPosition;
@@ -119,11 +123,21 @@ public sealed class ScanEngine : IDisposable
                                                  && s.State is SlideState.Pending or SlideState.Failed);
                 finish = DateTimeOffset.Now.AddSeconds(Math.Max(0, open - _slideProgress) * perSlide.Value);
             }
+            string? pendingCal = null;
+            if (!_isCalibrating)
+            {
+                if (_calibrationRequest is not null) pendingCal = _calibrationRequest;
+                else if (_device is not null && _deviceFresh) pendingCal = "Erstkalibrierung";
+                else if (_state == EngineState.Paused && _pausedSince is { } ps
+                         && (DateTimeOffset.Now - ps).TotalMinutes >= _options.RecalibrateAfterPauseMinutes)
+                    pendingCal = "Nach langer Pause";
+            }
             return new EngineStatus(
                 _state, _pauseReason, _message, _order?.Id, _order?.Customer, mag?.Number, mag?.Name,
                 _position, mag?.EffectiveCount ?? 0, mag?.ScannedCount ?? 0, mag?.EmptyCount ?? 0, _slideProgress,
                 finish, perSlide, _pausedSince, _device is not null, _device?.Name ?? "Nicht verbunden",
-                _device?.IsSimulator ?? false, _lastScanned, _lastCalibratedAt, _scannerPosition);
+                _device?.IsSimulator ?? false, _lastScanned, _lastCalibratedAt, _scannerPosition,
+                _isCalibrating, pendingCal, _calibratedKey);
         }
     }
 
@@ -210,6 +224,7 @@ public sealed class ScanEngine : IDisposable
     public void RequestCalibration()
     {
         lock (_gate) _calibrationRequest = "Manuell angefordert";
+        RaiseChanged();
     }
 
     /// <summary>Connects to the scanner if not connected. Returns an error text or null.</summary>
@@ -642,9 +657,18 @@ public sealed class ScanEngine : IDisposable
 
     private async Task<ScannedSlideImage> ScanWithRetryAsync(IScannerDevice dev, ScanSettings settings, bool calibrate, int pos, CancellationToken ct)
     {
-        var progress = new DirectProgress<double>(OnSlideProgress);
+        var progress = new DirectProgress<ScanStepProgress>(OnSlideProgress);
         for (int attempt = 1; ; attempt++)
         {
+            if (calibrate)
+            {
+                lock (_gate)
+                {
+                    _isCalibrating = true;
+                    _slideProgress = 0;
+                }
+                RaiseChanged();
+            }
             try
             {
                 return await dev.ScanAsync(settings, calibrate, progress, ct);
@@ -659,6 +683,16 @@ public sealed class ScanEngine : IDisposable
                 // Does the scanner still answer? If not, a retry is pointless.
                 await StatusOrLostAsync(dev, ct);
                 if (attempt >= 2) throw new ScanFailedException($"Fach {pos}: Der Scan ist zweimal fehlgeschlagen.", ex);
+            }
+            finally
+            {
+                bool changed;
+                lock (_gate)
+                {
+                    changed = _isCalibrating;
+                    _isCalibrating = false;
+                }
+                if (changed) RaiseChanged();
             }
         }
     }
@@ -876,13 +910,16 @@ public sealed class ScanEngine : IDisposable
         }
     }
 
-    private void OnSlideProgress(double fraction)
+    private void OnSlideProgress(ScanStepProgress p)
     {
         long now = Environment.TickCount64;
+        bool stateFlip;
         lock (_gate)
         {
-            _slideProgress = Math.Clamp(fraction, 0, 1);
-            if (now - _lastProgressTick < 300) return;
+            stateFlip = _isCalibrating != p.IsCalibrating;
+            _isCalibrating = p.IsCalibrating;
+            _slideProgress = p.IsCalibrating ? 0 : Math.Clamp(p.Fraction, 0, 1);
+            if (!stateFlip && now - _lastProgressTick < 300) return;
             _lastProgressTick = now;
         }
         RaiseChanged();

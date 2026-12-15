@@ -158,6 +158,7 @@ public partial class MainWindow : Window
 
         try { _settingsStore.Save(); }
         catch (IOException) { }
+        RefreshLiveStatus();
     }
 
     private void SuggestNextName()
@@ -204,6 +205,32 @@ public partial class MainWindow : Window
         BtnPause.IsEnabled = busy;
         BtnStop.IsEnabled = s.State != EngineState.Idle;
 
+        string? pendingCal = ResolvePendingCalibrationReason(s);
+        if (s.IsCalibrating)
+        {
+            BtnCalibrate.Content = "Kalibriere…";
+            BtnCalibrate.IsEnabled = false;
+            CalibBanner.Visibility = Visibility.Visible;
+            CalibBanner.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(27, 58, 92));
+            CalibBanner.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(59, 130, 246));
+            CalibBannerText.Text = "⚙ Kalibrierung läuft… (Dunkel-/Weißabgleich vor dem Scan)";
+        }
+        else if (pendingCal is not null)
+        {
+            BtnCalibrate.Content = pendingCal == "Manuell angefordert" ? "✓ Kalibrierung vorgemerkt" : "Kalibrieren";
+            BtnCalibrate.IsEnabled = true;
+            CalibBanner.Visibility = Visibility.Visible;
+            CalibBanner.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(56, 44, 16));
+            CalibBanner.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(180, 130, 30));
+            CalibBannerText.Text = $"ℹ Vor dem nächsten Scan wird zuerst kalibriert ({pendingCal}).";
+        }
+        else
+        {
+            BtnCalibrate.Content = "Kalibrieren";
+            BtnCalibrate.IsEnabled = true;
+            CalibBanner.Visibility = Visibility.Collapsed;
+        }
+
         // Alert banner
         if (paused)
         {
@@ -216,9 +243,10 @@ public partial class MainWindow : Window
         }
 
         // Giant live header
+        LiveProgressBar.IsIndeterminate = s.IsCalibrating;
         if (s.State != EngineState.Idle)
         {
-            LiveMagTitle.Text = $"{s.MagazineName} ({(paused ? "PAUSIERT" : "läuft")})";
+            LiveMagTitle.Text = $"{s.MagazineName} ({(s.IsCalibrating ? "Kalibrierung…" : paused ? "PAUSIERT" : "läuft")})";
             LivePosBig.Text = $"Fach {s.Position}";
             LiveCapBig.Text = $"von {s.Capacity}";
             int handled = s.Scanned + s.Empty;
@@ -226,7 +254,7 @@ public partial class MainWindow : Window
             LiveProgressBar.Value = pct;
             LiveCountsText.Text = $"{s.Scanned} Dias gesichert · {s.Empty} leer"
                 + (s.SecondsPerSlide is { } sp ? $" · Ø {sp:0} s/Dia" : "");
-            LiveSlideProgressText.Text = busy ? $"Aktuelles Dia: {s.SlideProgress * 100:0} %" : "Pausiert";
+            LiveSlideProgressText.Text = s.IsCalibrating ? "Kalibrierung läuft…" : busy ? $"Aktuelles Dia: {s.SlideProgress * 100:0} %" : "Pausiert";
 
             if (s.FinishAt is { } fin)
             {
@@ -378,11 +406,31 @@ public partial class MainWindow : Window
         string alertHint = !string.IsNullOrWhiteSpace(s.Engine.NtfyUrl) ? " · Handy-Push (ntfy) aktiv" : "";
         FooterLeftText.Text = $"API: {_runInfo.Url}{lanHint}{alertHint}";
         FooterLeftText.ToolTip = FooterLeftText.Text;
-        string calText = st.LastCalibratedAt is { } cal
-            ? $"Kalibrierung: {cal.ToLocalTime():HH:mm}"
-            : "Kalibrierung: ausstehend";
+        string? pendingCal = ResolvePendingCalibrationReason(st);
+        string calText = st.IsCalibrating
+            ? "Kalibrierung: läuft…"
+            : st.LastCalibratedAt is { } cal
+                ? (pendingCal is not null ? $"Kalibrierung: {cal.ToLocalTime():HH:mm} (nächster Scan: neu)" : $"Kalibrierung: {cal.ToLocalTime():HH:mm}")
+                : (pendingCal is not null ? "Kalibrierung: vor nächstem Scan" : "Kalibrierung: ausstehend");
         long mb = Process.GetCurrentProcess().WorkingSet64 / (1024 * 1024);
         FooterRightText.Text = $"{(_runInfo.Simulator ? "SIMULATOR · " : "")}{calText} · RAM: {mb} MB · Daten: {_runInfo.DataRoot}";
+    }
+
+    private string? ResolvePendingCalibrationReason(EngineStatus s)
+    {
+        if (s.IsCalibrating) return null;
+        if (s.PendingCalibrationReason is not null) return s.PendingCalibrationReason;
+        if (s.DeviceConnected && s.CalibratedKey is not null && s.State == EngineState.Idle)
+        {
+            if (DpiCombo.SelectedItem is ComboBoxItem dpiItem && DustCombo.SelectedItem is ComboBoxItem dustItem
+                && int.TryParse(dpiItem.Tag?.ToString(), out int dpi)
+                && Enum.TryParse<DustLevel>(dustItem.Tag?.ToString(), out var dust))
+            {
+                string key = $"dpi={dpi};ir={(dust != DustLevel.Off ? 1 : 0)}";
+                if (key != s.CalibratedKey) return "Auflösung/IR geändert";
+            }
+        }
+        return null;
     }
 
     // ---------------------------------------------------------------- actions
