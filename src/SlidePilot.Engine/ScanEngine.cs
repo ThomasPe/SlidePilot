@@ -657,7 +657,7 @@ public sealed class ScanEngine : IDisposable
 
     private async Task<ScannedSlideImage> ScanWithRetryAsync(IScannerDevice dev, ScanSettings settings, bool calibrate, int pos, CancellationToken ct)
     {
-        var progress = new DirectProgress<ScanStepProgress>(OnSlideProgress);
+        var progress = new DirectProgress<ScanStepProgress>(p => OnSlideProgress(p, settings));
         for (int attempt = 1; ; attempt++)
         {
             if (calibrate)
@@ -910,14 +910,22 @@ public sealed class ScanEngine : IDisposable
         }
     }
 
-    private void OnSlideProgress(ScanStepProgress p)
+    private void OnSlideProgress(ScanStepProgress p, ScanSettings settings)
     {
         long now = Environment.TickCount64;
         bool stateFlip;
         lock (_gate)
         {
+            bool finishedCal = _isCalibrating && !p.IsCalibrating;
             stateFlip = _isCalibrating != p.IsCalibrating;
             _isCalibrating = p.IsCalibrating;
+            if (finishedCal)
+            {
+                _calibrationRequest = null;
+                _deviceFresh = false;
+                _calibratedKey = settings.CalibrationKey;
+                _lastCalibratedAt = DateTimeOffset.Now;
+            }
             _slideProgress = p.IsCalibrating ? 0 : Math.Clamp(p.Fraction, 0, 1);
             if (!stateFlip && now - _lastProgressTick < 300) return;
             _lastProgressTick = now;
