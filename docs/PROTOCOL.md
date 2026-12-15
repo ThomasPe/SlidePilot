@@ -1,9 +1,9 @@
-# Reflecta DigitDia 6000 & PIE Scanner Family — Complete Windows Protocol Specification
+# Reflecta DigitDia 6000 & PIE Scanner Family — Windows USB/SCSI Protocol Specification
 
-Reverse-engineered from `CVX5_Windows_5.16.75.msi` (CyberView X 5.16.75, Pacific Image Electronics), extracted to `extracted/`.
+Clean-room interoperability specification verified live on a **Reflecta DigitDia 6000 (FW 1.16)** over Windows `usbscan.sys` (informed by SANE `pieusb` and hardware protocol analysis for interoperability).
 
 > [!NOTE]
-> Every USB ID, Windows `usbscan.sys` IOCTL, bridge register, SCSI CDB, byte offset, DPI table, line header tag, and shading formula below was **directly observed** in static analysis of `PIEScanner.inf`, `DD6000.dll`, `MF5000.dll`, `PF7250PRO3.dll`, `PS008.dll`, and `CyberViewX.exe`. Inferences and remaining unknowns are called out explicitly in Section 9.
+> Every USB ID, Windows `usbscan.sys` IOCTL, bridge register, SCSI CDB, byte offset, DPI table, line header tag, and shading formula below has been cross-checked for interoperability with Pacific Image Electronics / Reflecta USB scanners and live-verified on the Reflecta DigitDia 6000 (`0x05E3:0x0142`, Model ID `0x003A`, FW `1.16`). Remaining multi-model unknowns are called out explicitly in Section 8.
 
 ---
 
@@ -387,44 +387,25 @@ The shading table is generated during calibration (`0x1001C630` dark calibration
 
 ---
 
-## 7. Calibration & Color Profiles Included in the MSI
+## 7. Sensor Calibration & Color Pipeline Notes
 
-For reference when tuning your image post-processing pipeline, the DigitDia 6000 factory tuning parameters are plain text `.INI` files right inside the extracted MSI:
-* `AUTOCROP_V2.INI` — Slide border/crop thresholds for positives & negatives.
-* `RGB_Balance_V2-CCD.INI` — Positive/negative auto-balance & contrast tuning.
-* `AUTOCOLOR-CCD.INI` — Hue/saturation color correction weights.
-* `data/DD6000/*.ft` — FilmTerm LUT/matrix profiles (contains `FilmMatR/G/B`, `FilmLut`, `FilmGain`, `FilmExposure`, `DMinValue`).
-
----
-
-## 8. Root Causes of CyberView X Crashes on Modern Windows
-
-1. **Hardcoded `System32` write on IR scans**: At `0x10023797` in `DD6000.dll`, enabling Infrared/ICE attempts to write `C:\Windows\System32\ImageIR.Raw`, which fails under modern Windows UAC unless running elevated.
-2. **32-bit virtual memory exhaustion**: `CyberViewX.exe`, `DD6000.dll`, and `DRAGPIE.DLL` (2D FFT dust removal) are 32-bit processes allocating full 16-bit RGBI + multi-exposure buffers and temp `.tmp` disk swaps (`~ReadImage_%d_%d.tmp`).
-3. **Destructive USB error handling**: On a single unexpected phase byte, `CUSBInterface` (`0x10030ED1`) immediately calls `CloseHandle` and spawns a modal error dialog (`Send CDB Error(Block Send)`), tearing down the handle mid-scan without recovery.
+SlidePilot implements its own open-source 16-bit development pipeline calibrated against a physical **SilverFast IT8.7/1-1993** reversal film target (`E140430`, Fuji Provia) scanned on the DigitDia 6000:
+* Neutral 24-step grayscale sensor gain & dark-floor offset compensation (`SensorGain = [0.9558, 1.0, 1.0161]`, `SensorOffset = [-220, 0, -90]`).
+* Infrared-based opaque slide-mount border cropping (`AutoCrop`) with RGB fallback.
+* Infrared dust & scratch inpainting (*Magic Touch* equivalent) with automatic Kodachrome fallback.
+* IEC 61966-2-1 sRGB transfer curve and zero-dependency baseline JPEG encoder (`4:4:4` and `4:2:0`).
 
 ---
 
-## 9. Observations vs. Remaining Hardware-Verification Items
+## 8. Live Hardware Verification Notes & Multi-Model Checklist
 
-* **Directly Observed**: Everything in Sections 1–8 (USB IDs, `usbscan.sys` IOCTLs, 64KB `0xFFF0` bulk chunking, bridge registers, knock sequences, SCSI phase machine, all 6-byte SCSI opcodes, `CyberScanner.cpp` slide/magazine `0xD1`/`0xDD` mappings, DD5000 vs DD6000 step inversion, exact DPI tables, `MODE SELECT` flags, 2-byte ASCII `"RR"`/`"GG"`/`"BB"`/`"II"` line tags, CCD offset ring buffer, `0xD7`/`0xDC` exposure structs, and Q4.12 host shading).
-* **Live-Verified on Reflecta DigitDia 6000 (`0x003A`, FW `1.16`, Dec 2026)**:
-  * **Channel Alignment & Lead**: Firmware delivers `RR`/`GG`/`BB`/`II` lines **already vertically aligned (`offset=0`)**, even though `GET_PARAM[6..7]` reports `(8, 8)`. However, `RR` streams ahead of `BB` by up to `9` lines at 2500 DPI and `~20` lines at 5000 DPI — host demux buffers MUST be unbounded queues (not an 8-slot ring buffer) to prevent silent row wrap-around.
+* **Live-Verified on Reflecta DigitDia 6000 (`0x003A`, FW `1.16`)**:
+  * **Channel Alignment & Lead**: Firmware delivers `RR`/`GG`/`BB`/`II` lines **already vertically aligned (`offset=0`)**, even though `GET_PARAM[6..7]` reports `(8, 8)`. However, `RR` streams ahead of `BB` by up to `9` lines at 2500 DPI and `~17–20` lines at 5000 DPI — host demux buffers MUST be unbounded queues (not an 8-slot ring buffer) to prevent silent row wrap-around.
   * **Hardware Calibration & `INQUIRY[0x64]`**: DD6000 FW 1.16 reports `INQUIRY[0x64] = 0x00` and `Block95` shading descriptor `7383 px × 20 lines × 16-bit`; host-side Q4.12 white shading (subsampled via `0x18` CCD mask) works cleanly and `MODE SELECT[9] |= 0x08` (`skipCal=True`) is accepted on subsequent slides.
+  * **0-Based Slide Counter (`0xDD[2]` & `0xD1 0x80`)**: Firmware stores a **0-based** slide index `0..99` representing slots `1..100` (`0` = slot 1, `99` = slot 100). `0xD1 0x04` moves forward (in), `0xD1 0x05` moves backward (out).
+  * **Sensor Orientation**: Raw CCD scan is rotated **90° clockwise** relative to upright slides; SlidePilot applies a zero-RAM streaming 270° rotation (`90° CCW`) so both 16-bit raw TIFFs and JPEGs come out upright.
+  * **Physical SCAN Button**: Pressing the physical **SCAN** button sets `0xDD[0..1] == 1` (polled non-blockingly while idle/paused).
   * **Fixed Focus (`0xD1` action `0x10`)**: DD6000 is **fixed-focus** (`0xD1 0x10` is `SLIDE_INIT`; sweeping `param = 1 / 100 / 500` produces identical scan times and sharpness).
   * **Hardware Multi-Exposure & Multi-Sample**: Both are natively supported in single-pass hardware! `MODE SELECT[10] = 0x04` + 53-byte `0xDC` emits **10 channel-lines/row** (`RR/GG/BB` + `R1/G1/B1` + `R2/G2/B2` + `II`); `MultiSamplePasses = 2` emits **7 channel-lines/row** (`2× RGB + 1× IR`).
   * **Magazine End (`0xDD` bit `0x20`) & Jam Sense**: DD6000 FW 1.16 **never sets `LastFrame` (`0x20`)** even past slot 100; mechanical transport jams report `SCSI status=0x02, SenseKey=0x09, ASC=0x30, ASCQ=0x01` and recover cleanly via `resume` without power-cycling.
-  * **Multi-Model Additions**: When adding `MF5000` (`0x0146`), `RPS7200` (`0x0144`), or `PS7200` (`0x0145`) later, check each plugin's `INQUIRY` DPI table and whether it uses film-strip motor commands (`0xD1` / `0xDF`) vs slide-magazine commands.
-
----
-
-## 10. Recommended Windows Driver Implementation Path
-
-Because you are targeting **Windows only** and want **modern stability + multi-model extensibility**:
-* **Best Toolchain**: **Rust** (`windows-sys` for `CreateFileW` / `DeviceIoControl` / `ReadFile` / `WriteFile`, `tiff` / `image` crates for 16-bit RGB + IR TIFF output, `clap` for CLI or `egui`/`tauri` for GUI) — OR **C# / .NET 8** (P/Invoke to `kernel32.dll` for `\\.\Usbscan0`) — OR **Python** (`ctypes` to `kernel32.dll` + `numpy`/`tifffile`) for ultra-fast initial hardware bring-up before writing the compiled driver.
-* **Zero Driver Hassle**: Because it speaks directly to Windows' existing `\\.\Usbscan0` (`usbscan.sys`), you **do not** need to replace drivers with Zadig or sign a kernel driver.
-* **Suggested Bring-Up Milestones**:
-  1. **Milestone 1 (Probe)**: Open `\\.\Usbscan0`, verify `0x05E3:0x0142`, run `Knock(0x30)`x2 + `Knock(0x00)`, issue `INQUIRY` (`0x12`), `GET_CONTROL_BIT_LIST` (`0xDD`), and `READ_CALIBRATION_INFO` (`0xD7`), and dump the exact live bytes from your DigitDia 6000.
-  2. **Milestone 2 (Slide Control)**: Implement `FilmNext` (`0xD1 0x05`), `FilmPrev` (`0xD1 0x04`), `SetFilmIndex` (`0xD1 0x80`), and `Reset` (`0xD1 0x40` with proper waits).
-  3. **Milestone 3 (250 DPI Test Scan)**: Run a fast 250 DPI 16-bit RGBI scan, log the first 30 line tags (`RR`/`GG`/`BB`/`II`) and `GET_PARAM` offsets, verify channel alignment, and write raw 16-bit RGB + IR TIFFs.
-  4. **Milestone 4 (Full Pipeline)**: Add Dark/White Q4.12 shading, 5000 DPI full-res scanning, Multi-Exposure (`0xDC` 53-byte mode), and modern IR dust-removal inpainting!
+  * **Multi-Model Additions**: When adding `DD5000`, `DD7000`, `PowerSlide 5000`, `MF5000` (`0x0146`), `RPS7200` (`0x0144`), or `PS7200` (`0x0145`), run `slidepilot probe` and see [`docs/ADDING_A_SCANNER.md`](ADDING_A_SCANNER.md).

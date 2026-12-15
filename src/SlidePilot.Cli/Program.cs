@@ -8,23 +8,23 @@ using SlidePilot.Core.Transport;
 // so everything goes through the same scan engine as the UI.
 
 const string Help = """
-    slidepilot – Kommandozeile für die laufende SlidePilot-App
+    slidepilot-cli – Kommandozeile für die laufende SlidePilot-App
 
-      slidepilot status                                  Zustand des Scanners und des laufenden Magazins
-      slidepilot watch                                   Zustand alle 2 s, endet bei Pause oder Ende (Exit-Code 2 bei Pause)
-      slidepilot probe                                   Rein lesender USB-Hardware-Dump (INQUIRY/0xDD/0xD7/Block95) für neue Modelle
-      slidepilot batch <Name> <Größe> [--dpi N] [--quality N] [--subsampling 444|420]   Neues Magazin anlegen und direkt starten
-      slidepilot magazines                               Alle Magazine mit Stand und Ordnerpfad
-      slidepilot pause | stop
-      slidepilot resume [--skip]                         Fortsetzen; --skip überspringt das aktuelle Fach
-      slidepilot device connect|next|prev|reload|calibrate
-      slidepilot device goto <Fach>
-      slidepilot log [Zeilen]
-      slidepilot sim stau|lesefehler|leer|dunkel <Fach>  (nur Simulator)
+      slidepilot-cli status                                  Zustand des Scanners und des laufenden Magazins
+      slidepilot-cli watch                                   Zustand alle 2 s, endet bei Pause oder Ende (Exit-Code 2 bei Pause)
+      slidepilot-cli probe                                   Rein lesender USB-Hardware-Dump (INQUIRY/0xDD/0xD7/Block95) für neue Modelle
+      slidepilot-cli batch <Name> <Größe> [--dpi N] [--quality N] [--subsampling 444|420]   Neues Magazin anlegen und direkt starten
+      slidepilot-cli magazines                               Alle Magazine mit Stand und Ordnerpfad
+      slidepilot-cli pause | stop
+      slidepilot-cli resume [--skip]                         Fortsetzen; --skip überspringt das aktuelle Fach
+      slidepilot-cli device connect|next|prev|reload|calibrate
+      slidepilot-cli device goto <Fach>
+      slidepilot-cli log [Zeilen]
+      slidepilot-cli sim stau|lesefehler|leer|dunkel <Fach>  (nur Simulator)
 
     Erweitert (Stapel/Gruppen):
-      slidepilot orders | order new <Name> [--dpi N] | order show <ID>
-      slidepilot magazine add <ID> <Name> <Größe> | start <ID> <Nr> | rescan <ID> <Nr> <Fach>
+      slidepilot-cli orders | order new <Name> [--dpi N] | order show <ID>
+      slidepilot-cli magazine add <ID> <Name> <Größe> | start <ID> <Nr> | rescan <ID> <Nr> <Fach>
 
     Optionen: --url http://localhost:8080 (oder Umgebungsvariable SLIDEPILOT_URL), --json
     """;

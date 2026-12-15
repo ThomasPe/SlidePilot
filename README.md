@@ -5,14 +5,19 @@
 <h1 align="center">SlidePilot</h1>
 
 <p align="center">
+  <a href="https://github.com/ThomasPe/SlidePilot/releases/latest"><img src="https://img.shields.io/github/v/release/ThomasPe/SlidePilot?label=Download" alt="Latest Release" /></a>
   <a href="https://github.com/ThomasPe/SlidePilot/actions/workflows/ci.yml"><img src="https://github.com/ThomasPe/SlidePilot/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT" /></a>
-  <a href="https://dotnet.microsoft.com/"><img src="https://img.shields.io/badge/.NET-10.0-purple.svg" alt=".NET 10" /></a>
+  <a href="https://dotnet.microsoft.com/"><img src="https://img.shields.io/badge/.NET-10.0%20LTS-purple.svg" alt=".NET 10 LTS" /></a>
 </p>
 
 **SlidePilot** is a fast, lightweight, open-source Windows desktop app, CLI, and MCP server for unattended batch scanning of 35mm slide magazines on **Reflecta DigitDia** and **Pacific Image Electronics (PIE)** USB scanners — built as a modern, native 64-bit replacement for CyberView X.
 
 It talks directly to Windows' built-in `usbscan.sys` driver (no TWAIN, no WIA, no Zadig, no unsigned drivers) and is engineered for low RAM (~115 MB idle on an 8 GB scan PC), crash-proof magazine resuming, and minimal downtime.
+
+<p align="center">
+  <img src="assets/screenshot-live.png" alt="SlidePilot Live-Scan Interface" width="900" />
+</p>
 
 ---
 
@@ -23,7 +28,7 @@ It talks directly to Windows' built-in `usbscan.sys` driver (no TWAIN, no WIA, n
 - **Crash-Safe & Jam-Resilient** — Writes a persistent journal after every slide. On transport jam, read error, full disk, or restart, SlidePilot pauses cleanly, keeps your place, and resumes at the exact slot.
 - **Instant Downtime Alerts** — Windows tray notifications + alarm sound, zero-account phone push via **[ntfy.sh](https://ntfy.sh)**, generic JSON webhooks (e.g., Home Assistant), and a mobile-friendly LAN status board at `/status`.
 - **IT8-Calibrated 16-bit Imaging Pipeline** — Infrared dust & scratch removal (*Magic Touch* equivalent with Kodachrome fallback), IT8.7/1 sensor neutral calibration, IEC sRGB transfer curve, IR-based auto-crop, upright 270° streaming rotation (zero extra RAM), configurable JPEG quality (1–100) and chroma subsampling (`4:4:4` vs. `4:2:0`), plus optional 16-bit RGB + IR TIFF archives.
-- **Automation & AI Ready** — Full local HTTP API, `slidepilot` CLI, and a zero-dependency stdio **MCP server (`slidepilot-mcp`)** so AI assistants can monitor batches, inspect slide previews, and assist with post-processing.
+- **Automation & AI Ready** — Full local HTTP API, `slidepilot-cli`, and a zero-dependency stdio **MCP server (`slidepilot-mcp`)** so AI assistants can monitor batches, inspect slide previews, and assist with post-processing.
 - **Built-in Hardware Simulator** — Test every workflow and fault path (jams, read errors, empty slots, dark slides) without physical hardware.
 
 ---
@@ -38,13 +43,19 @@ It talks directly to Windows' built-in `usbscan.sys` driver (no TWAIN, no WIA, n
 | Reflecta DigitDia 7000 | `0x05E3:0x0142` | `0x0055` | Profile implemented — testers welcome! |
 | RPS 7200 / CrystalScan / MF 5000 | `0x05E3:0x0144..0x0146` | — | Profiles prepared — see [`docs/ADDING_A_SCANNER.md`](docs/ADDING_A_SCANNER.md) |
 
-Own another DigitDia, PowerSlide, Braun Multimag, or PrimeFilm scanner? Run `slidepilot probe` (read-only, no motor movement) and open a [Scanner Support issue](https://github.com/ThomasPe/SlidePilot/issues/new?template=scanner_support.md)!
+Own another DigitDia, PowerSlide, Braun Multimag, or PrimeFilm scanner? Run `slidepilot-cli probe` (read-only, no motor movement) and open a [Scanner Support issue](https://github.com/ThomasPe/SlidePilot/issues/new?template=scanner_support.md)!
 
 ---
 
 ## Quick Start
 
-**Requirements:** Windows 10/11 (x64) and [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) (with standard Windows `usbscan.sys` scanner driver installed, e.g. from CyberView X).
+### Option 1: Download Prebuilt Binary (No .NET SDK Required)
+1. Download **`SlidePilot-v1.0.0-win-x64.zip`** from the [Releases page](https://github.com/ThomasPe/SlidePilot/releases/latest).
+2. Extract and run **`SlidePilot.exe`** (ensure the standard Windows `usbscan.sys` scanner driver is installed, e.g. from CyberView X).
+
+### Option 2: Build from Source
+
+**Requirements:** Windows 10/11 (x64) and [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
 
 ```powershell
 # Run with real USB scanner
@@ -60,9 +71,9 @@ dotnet test SlidePilot.slnx
 ### Build Standalone Release Binaries
 
 ```powershell
+dotnet publish src/SlidePilot.Cli -c Release -r win-x64 --self-contained -o publish/SlidePilot
+dotnet publish src/SlidePilot.Mcp -c Release -r win-x64 --self-contained -o publish/SlidePilot
 dotnet publish src/SlidePilot.App -c Release -r win-x64 --self-contained -o publish/SlidePilot
-dotnet publish src/SlidePilot.Cli -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o publish/SlidePilot
-dotnet publish src/SlidePilot.Mcp -c Release -r win-x64 --self-contained -p:PublishSingleFile=true -o publish/SlidePilot
 ```
 
 > **Note:** Close CyberView X before running SlidePilot — Windows grants exclusive access to `\\.\Usbscan0` to one process at a time.
@@ -74,14 +85,14 @@ dotnet publish src/SlidePilot.Mcp -c Release -r win-x64 --self-contained -p:Publ
 SlidePilot embeds a lightweight local HTTP API on `http://localhost:8080` (with a read-only mobile status page at `/status` in your LAN).
 
 ```powershell
-slidepilot probe                                         # Read-only USB hardware dump for porting new models
-slidepilot status                                        # Live scanner & magazine status
-slidepilot batch "Vacation 1989" 100 --dpi 5000 --quality 99 --subsampling 420
-slidepilot magazines                                     # List all scanned magazines & output folders
-slidepilot watch                                         # Stream progress (exit code 2 on pause/jam)
-slidepilot pause | resume [--skip] | stop
-slidepilot device connect|next|prev|reload|calibrate
-slidepilot device goto 12
+slidepilot-cli probe                                         # Read-only USB hardware dump for porting new models
+slidepilot-cli status                                        # Live scanner & magazine status
+slidepilot-cli batch "Vacation 1989" 100 --dpi 5000 --quality 99 --subsampling 420
+slidepilot-cli magazines                                     # List all scanned magazines & output folders
+slidepilot-cli watch                                         # Stream progress (exit code 2 on pause/jam)
+slidepilot-cli pause | resume [--skip] | stop
+slidepilot-cli device connect|next|prev|reload|calibrate
+slidepilot-cli device goto 12
 ```
 
 ### MCP Server (`slidepilot-mcp`)

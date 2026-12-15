@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <AssemblyName>slidepilot</AssemblyName>
+    <AssemblyName>slidepilot-cli</AssemblyName>
     <RootNamespace>SlidePilot.Cli</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
