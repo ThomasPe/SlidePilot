@@ -1,8 +1,8 @@
-# DiaScan – Konzept
+# SlidePilot – Konzept
 
 Stand des Konzepts: 8. Dezember 2026. Was davon gebaut ist, steht in [ROADMAP.md](ROADMAP.md).
 
-DiaScan ersetzt CyberView X am Reflecta DigitDia 6000 durch eine Windows-App, die einen Kundenauftrag mit 1.000 bis 5.000 Dias vom ersten Magazin bis zum Download-Link führt und bei Stau oder Fehler pausiert statt abzustürzen.
+SlidePilot ersetzt CyberView X am Reflecta DigitDia 6000 durch eine Windows-App, die einen Kundenauftrag mit 1.000 bis 5.000 Dias vom ersten Magazin bis zum Download-Link führt und bei Stau oder Fehler pausiert statt abzustürzen.
 
 ## Rahmen
 
@@ -75,7 +75,7 @@ Eine Scan-Steuerung im Hintergrund bedient den Scanner. Oberfläche, Statusboard
 | --- | --- | --- |
 | Blazor-Oberfläche im eigenen Fenster | Tägliche Arbeit am Scan-PC | Alles |
 | Statusboard im Browser | Blick vom Handy im Heimnetz | Nur lesen |
-| Kommandozeile `diascan` | Skripte, Tests, Coding-Agenten | Status abfragen, Aufträge und Magazine anlegen, Magazin starten, pausieren und fortsetzen, Position anfahren, einzelnes Dia nachscannen |
+| Kommandozeile `slidepilot` | Skripte, Tests, Coding-Agenten | Status abfragen, Aufträge und Magazine anlegen, Magazin starten, pausieren und fortsetzen, Position anfahren, einzelnes Dia nachscannen |
 | MCP-Server | Scannen mit KI-Unterstützung | Dieselben Befehle als Werkzeuge, dazu Miniaturen der Dias zum Ansehen |
 
 - Die Scan-Steuerung läuft getrennt von der Oberfläche. Ein Fehler in der Anzeige bricht keinen Scan ab.
@@ -99,7 +99,7 @@ Die Protokollanalyse ([PROTOCOL.md](PROTOCOL.md)) nennt drei Ursachen für die A
 - Scanner-Modul und Staubentfernung sind 32-Bit-Programme und stoßen bei großen 16-Bit-Scans mit Infrarot an die Speichergrenze.
 - Mit Infrarot schreibt das Programm eine Datei nach `C:\Windows\System32`, was ohne Administratorrechte scheitert.
 
-DiaScan läuft mit 64 Bit, schreibt nur in den Auftragsordner und setzt die Verbindung nach einer unerwarteten Antwort zurück, statt sie zu schließen.
+SlidePilot läuft mit 64 Bit, schreibt nur in den Auftragsordner und setzt die Verbindung nach einer unerwarteten Antwort zurück, statt sie zu schließen.
 
 | Ereignis | Woran die App es erkennt | Reaktion |
 | --- | --- | --- |
@@ -183,7 +183,7 @@ Verlustfreie Kompression im TIFF verringert diese Mengen. Die App löscht die Ro
 
 ## Kalibrierung
 
-DiaScan kalibriert einmal beim Start eines Magazins und danach nur aus einem konkreten Anlass, nicht nach Zeit.
+SlidePilot kalibriert einmal beim Start eines Magazins und danach nur aus einem konkreten Anlass, nicht nach Zeit.
 
 | Anlass | Neu kalibrieren |
 | --- | --- |
@@ -201,7 +201,7 @@ DiaScan kalibriert einmal beim Start eines Magazins und danach nur aus einem kon
 
 Die Staub- und Kratzerkorrektur über den Infrarotkanal ist die wichtigste Bildfunktion der ersten Ausbaustufe und muss mindestens so gut sein wie die von CyberView X.
 
-Alle sechs automatischen Korrekturen von CyberView X gibt es auch in DiaScan. Voreingestellt sind die beiden, die heute bei Kundenaufträgen laufen: automatische Helligkeit und Magic Touch.
+Alle sechs automatischen Korrekturen von CyberView X gibt es auch in SlidePilot. Voreingestellt sind die beiden, die heute bei Kundenaufträgen laufen: automatische Helligkeit und Magic Touch.
 
 Jedes Dia durchläuft dieselbe Kette: Rohscan mit Infrarot, Kalibrierung, Staubkorrektur, Farbe und Belichtung, Zuschnitt, Drehung, JPEG. Scannen und Entwickeln sind getrennt: Die Kette läuft aus den Rohdaten und lässt sich für ein Magazin mit anderen Einstellungen wiederholen.
 
@@ -218,7 +218,7 @@ Jedes Dia durchläuft dieselbe Kette: Rohscan mit Infrarot, Kalibrierung, Staubk
 | Mehrfachabtastung gegen Rauschen | Mehrere Durchgänge pro Dia | 2 |
 | Filmprofile | Farbprofile je Filmtyp | 2 |
 
-Die ersten sechs Zeilen sind die automatischen Korrekturen laut [CyberView X5 Handbuch](https://manualmachine.com/reflecta/mf5000/2502807-user-manual). Auto Color ist ein herstellereigenes Verfahren: DiaScan bildet die Wirkung nach, Maßstab ist der Referenzsatz. Die Einstelldateien der CyberView-X-Installation (`RGB_Balance_V2-CCD.INI`, `AUTOCOLOR-CCD.INI`, `AUTOCROP_V2.INI`) dienen dabei als Anhaltspunkt.
+Die ersten sechs Zeilen sind die automatischen Korrekturen laut [CyberView X5 Handbuch](https://manualmachine.com/reflecta/mf5000/2502807-user-manual). Auto Color ist ein herstellereigenes Verfahren: SlidePilot bildet die Wirkung nach, Maßstab ist der Referenzsatz. Die Einstelldateien der CyberView-X-Installation (`RGB_Balance_V2-CCD.INI`, `AUTOCOLOR-CCD.INI`, `AUTOCROP_V2.INI`) dienen dabei als Anhaltspunkt.
 
 **Mehrfachbelichtung (HDR)**
 

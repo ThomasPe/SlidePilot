@@ -1,6 +1,6 @@
 # Neues DigitDia- / PIE-Modell hinzufügen (Porting Guide)
 
-DiaScan wurde bislang am echten **Reflecta DigitDia 6000 (FW 1.16, ModelId `0x003A`)** vollständig gemessen und verifiziert.
+SlidePilot wurde bislang am echten **Reflecta DigitDia 6000 (FW 1.16, ModelId `0x003A`)** vollständig gemessen und verifiziert.
 Die gesamte Reflecta-DigitDia- und Pacific-Image-PowerSlide-Familie teilt sich denselben Genesys-USB-SCSI-Treiber (`usbscan.sys`, siehe [PROTOCOL.md](PROTOCOL.md)).
 
 Dieser Leitfaden beschreibt Schritt für Schritt, wie du Unterstützung für ein weiteres Modell – z. B. **DigitDia 4000, 5000, 7000, 8000** oder **PowerSlide 5000 / X / XE** – testen und per Pull Request oder Issue beisteuern kannst.
@@ -17,18 +17,18 @@ Dieser Leitfaden beschreibt Schritt für Schritt, wie du Unterstützung für ein
 | **Reflecta DigitDia 7000** | `0x05E3:0x0142` | `0x0055` | 10000 | ja | noch offen |
 | **Reflecta DigitDia 8000 / 4000 / PowerSlide X / XE** | zu prüfen | zu prüfen | zu prüfen | noch offen | noch offen |
 
-Die Modell-Registry liegt in [`src/DiaScan.Core/Models/ScannerModelProfile.cs`](../src/DiaScan.Core/Models/ScannerModelProfile.cs).
+Die Modell-Registry liegt in [`src/SlidePilot.Core/Models/ScannerModelProfile.cs`](../src/SlidePilot.Core/Models/ScannerModelProfile.cs).
 
 ---
 
-## Schritt 1: Rein lesenden Hardware-Dump erzeugen (`diascan probe`)
+## Schritt 1: Rein lesenden Hardware-Dump erzeugen (`slidepilot probe`)
 
-Schließe deinen Scanner per USB an (Windows-Standardtreiber `usbscan.sys` aus der CyberView-X-Installation, **kein** Zadig/Treibertausch nötig). Die DiaScan-GUI darf dabei **nicht** laufen (USB-Handle ist exklusiv).
+Schließe deinen Scanner per USB an (Windows-Standardtreiber `usbscan.sys` aus der CyberView-X-Installation, **kein** Zadig/Treibertausch nötig). Die SlidePilot-GUI darf dabei **nicht** laufen (USB-Handle ist exklusiv).
 
 Führe dann aus:
 
 ```powershell
-dotnet run --project src/DiaScan.Cli -- probe
+dotnet run --project src/SlidePilot.Cli -- probe
 ```
 
 Der Befehl bewegt **keinen Motor** und liest ausschließlich:
@@ -44,11 +44,11 @@ Du kannst die fertige Markdown-Ausgabe direkt in ein GitHub-Issue kopieren – s
 
 ## Schritt 2: 7-Punkte-Checkliste am echten Gerät
 
-Wenn du dein Modell selbst im Code verifizieren möchtest, prüfe diese sieben Punkte der Reihe nach (das Protokoll unter `%USERPROFILE%\DiaScan\protokoll\<Datum>.log` zeichnet dabei jeden einzelnen SCSI-Befehl auf):
+Wenn du dein Modell selbst im Code verifizieren möchtest, prüfe diese sieben Punkte der Reihe nach (das Protokoll unter `%USERPROFILE%\SlidePilot\protokoll\<Datum>.log` zeichnet dabei jeden einzelnen SCSI-Befehl auf):
 
 ### 1. USB-ID & Profil-Zuordnung
-- Meldet `diascan probe` eine bisher unbekannte `PID` (außerhalb `0x0142..0x014B`) oder `PieModelId`?
-- Prüfe `ScannerModelRegistry.IsSupportedUsbId(...)` und `ScannerModelRegistry.Resolve(...)` in [`ScannerModelProfile.cs`](../src/DiaScan.Core/Models/ScannerModelProfile.cs).
+- Meldet `slidepilot probe` eine bisher unbekannte `PID` (außerhalb `0x0142..0x014B`) oder `PieModelId`?
+- Prüfe `ScannerModelRegistry.IsSupportedUsbId(...)` und `ScannerModelRegistry.Resolve(...)` in [`ScannerModelProfile.cs`](../src/SlidePilot.Core/Models/ScannerModelProfile.cs).
 - Prüfe die gültige DPI-Tabelle (`SupportedDpis`): Ein ungültiger DPI-Wert wird vom Scanner bei `MODE SELECT (0x15)` mit `CHECK CONDITION` abgelehnt.
 
 ### 2. Magazin-Transportrichtung (`0xD1`)
@@ -89,11 +89,11 @@ Scanne ein kontrastreiches Dia bei **2500 dpi** (und ggf. max. Auflösung) mit R
 
 Für ein neues Modell genügen in der Regel 2–4 kleine Änderungen:
 
-1. **`src/DiaScan.Core/Models/ScannerModelProfile.cs`**
+1. **`src/SlidePilot.Core/Models/ScannerModelProfile.cs`**
    - Neues `ScannerModelProfile` anlegen (inkl. `VendorId`, `ProductId`, `PieModelId`, `MaxOpticalDpi`, `SupportedDpis`, Quirks) und in `AllProfiles` sowie `Resolve(...)` eintragen.
-2. **`src/DiaScan.Core/Models/PieScannerDevice.cs`** *(nur falls das Modell abweichende Protokoll-Quirks braucht, z. B. CCD-Offset oder Fokusmotor)*
+2. **`src/SlidePilot.Core/Models/PieScannerDevice.cs`** *(nur falls das Modell abweichende Protokoll-Quirks braucht, z. B. CCD-Offset oder Fokusmotor)*
    - Quirk als boolesches/typisches Feld auf `ScannerModelProfile` modellieren statt mit magischen Modell-IDs zu verzweigen.
-3. **`tests/DiaScan.Tests/CoreProtocolTests.cs`**
+3. **`tests/SlidePilot.Tests/CoreProtocolTests.cs`**
    - Unit-Test ergänzen, der `ScannerModelRegistry.Resolve(...)` und eventuelle Modell-Quirks gegen den `MockDigitDiaTransport` absichert.
 4. **`docs/ROADMAP.md` & diese Datei**
    - Modell in der Tabelle oben als „Live verifiziert“ eintragen (inkl. getesteter Firmware-Version).
@@ -101,6 +101,6 @@ Für ein neues Modell genügen in der Regel 2–4 kleine Änderungen:
 Vor dem PR einmal prüfen:
 
 ```powershell
-dotnet build DiaScan.slnx
+dotnet build SlidePilot.slnx
 dotnet test
 ```

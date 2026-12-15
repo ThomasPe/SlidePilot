@@ -1,0 +1,770 @@
+using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using SlidePilot.Engine;
+
+namespace SlidePilot.App;
+
+public partial class MainWindow : Window
+{
+    private readonly AppSettingsStore _settingsStore;
+    private readonly RunInfo _runInfo;
+    private readonly OrderStore _store;
+    private readonly ScanEngine _engine;
+    private readonly EngineLog _log;
+    private readonly INotifier _notifier;
+    private readonly Action _requestExit;
+    private readonly DispatcherTimer _uiTimer;
+
+    private bool _allowClose;
+    private bool _loadingSettings;
+    private readonly string _localIp = GetLocalIp();
+    private string? _lastLiveImageKey;
+    private string? _selectedOrderId;
+    private int? _selectedMagNumber;
+    private int? _selectedSlidePos;
+    private bool _refreshQueued;
+
+    public MainWindow(
+        AppSettingsStore settingsStore,
+        RunInfo runInfo,
+        OrderStore store,
+        ScanEngine engine,
+        EngineLog log,
+        INotifier notifier,
+        Action requestExit)
+    {
+        _loadingSettings = true;
+        InitializeComponent();
+        _settingsStore = settingsStore;
+        _runInfo = runInfo;
+        _store = store;
+        _engine = engine;
+        _log = log;
+        _notifier = notifier;
+        _requestExit = requestExit;
+
+        ApplyDefaultsToQuickStart();
+        SuggestNextName();
+
+        _engine.Changed += OnEngineChanged;
+        _engine.HardwareButtonPressed += OnHardwareButtonPressed;
+
+        // Gentle 1-second timer for live countdown / RAM-friendly status refresh.
+        _uiTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _uiTimer.Tick += (_, _) => RefreshLiveStatus();
+        _uiTimer.Start();
+
+        RefreshAll();
+    }
+
+    public void AllowClose() => _allowClose = true;
+
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        if (!_allowClose)
+        {
+            e.Cancel = true;
+            _requestExit();
+            return;
+        }
+        _uiTimer.Stop();
+        _engine.Changed -= OnEngineChanged;
+        _engine.HardwareButtonPressed -= OnHardwareButtonPressed;
+        base.OnClosing(e);
+    }
+
+    private void OnHardwareButtonPressed(int buttonCode)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            var s = _engine.GetStatus();
+            if (s.State == EngineState.Idle)
+            {
+                OnStartBatch(this, new RoutedEventArgs());
+            }
+            else if (s.State == EngineState.Paused)
+            {
+                SafeRun(() => _engine.Resume(ResumeMode.RetryCurrent));
+            }
+            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+            Activate();
+        });
+    }
+
+    private void OnEngineChanged()
+    {
+        if (_refreshQueued) return;
+        _refreshQueued = true;
+        Dispatcher.BeginInvoke(() =>
+        {
+            _refreshQueued = false;
+            RefreshAll();
+        });
+    }
+
+    private void ApplyDefaultsToQuickStart()
+    {
+        _loadingSettings = true;
+        try
+        {
+            var d = _settingsStore.Current.Defaults;
+            CapacityBox.Text = Math.Clamp(_settingsStore.Current.DefaultCapacity, 1, 200).ToString();
+            SelectComboByTag(DpiCombo, d.Dpi.ToString());
+            SelectComboByTag(DustCombo, d.Dust.ToString());
+            SelectComboByTag(SubsamplingCombo, d.JpegSubsampling.ToString());
+            JpegQualityBox.Text = Math.Clamp(d.JpegQuality, 1, 100).ToString();
+            ChkAutoExp.IsChecked = d.AutoExposure;
+            ChkAutoContrast.IsChecked = d.AutoContrast;
+            ChkAutoBalance.IsChecked = d.AutoBalance;
+            ChkAutoCrop.IsChecked = d.AutoCrop;
+            ChkKeepRaw.IsChecked = d.KeepRaw;
+        }
+        finally
+        {
+            _loadingSettings = false;
+        }
+    }
+
+    private void OnQuickStartSettingChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loadingSettings || !IsLoaded) return;
+        if (DpiCombo.SelectedItem is not ComboBoxItem dpiItem || DustCombo.SelectedItem is not ComboBoxItem dustItem || SubsamplingCombo.SelectedItem is not ComboBoxItem subItem) return;
+        if (!int.TryParse(dpiItem.Tag?.ToString(), out int dpi)) return;
+        if (!Enum.TryParse<DustLevel>(dustItem.Tag?.ToString(), out var dust)) return;
+        if (!Enum.TryParse<JpegSubsampling>(subItem.Tag?.ToString(), out var subsampling)) return;
+
+        var d = _settingsStore.Current.Defaults;
+        d.Dpi = dpi;
+        d.Dust = dust;
+        d.JpegSubsampling = subsampling;
+        d.AutoExposure = ChkAutoExp.IsChecked == true;
+        d.AutoContrast = ChkAutoContrast.IsChecked == true;
+        d.AutoBalance = ChkAutoBalance.IsChecked == true;
+        d.AutoCrop = ChkAutoCrop.IsChecked == true;
+        d.KeepRaw = ChkKeepRaw.IsChecked == true;
+
+        if (int.TryParse(JpegQualityBox.Text, out int q) && q is >= 1 and <= 100)
+            d.JpegQuality = q;
+        if (int.TryParse(CapacityBox.Text, out int cap) && cap is >= 1 and <= 200)
+            _settingsStore.Current.DefaultCapacity = cap;
+
+        try { _settingsStore.Save(); }
+        catch (IOException) { }
+    }
+
+    private void SuggestNextName()
+    {
+        MagNameBox.Text = _store.SuggestNextMagazineName(_settingsStore.Current.DefaultBatchGroup);
+    }
+
+    private void RefreshAll()
+    {
+        RefreshLiveStatus();
+        RefreshMagazineList();
+        if (MainTabs.SelectedIndex == 2) RefreshLog();
+    }
+
+    private void RefreshLiveStatus()
+    {
+        var s = _engine.GetStatus();
+        bool busy = s.State == EngineState.Scanning;
+        bool paused = s.State == EngineState.Paused;
+
+        // Device pill & buttons
+        DeviceStatusText.Text = s.DeviceConnected ? $"● Verbunden: {s.DeviceName}" : "● Nicht verbunden";
+        DevicePill.Background = new SolidColorBrush(s.DeviceConnected
+            ? (paused ? System.Windows.Media.Color.FromRgb(180, 110, 15) : System.Windows.Media.Color.FromRgb(28, 128, 72))
+            : System.Windows.Media.Color.FromRgb(75, 85, 99));
+        BtnConnect.Visibility = s.DeviceConnected ? Visibility.Collapsed : Visibility.Visible;
+        ScannerPosText.Text = s.State != EngineState.Idle
+            ? $"Aktiv: Fach {s.Position}/{s.Capacity}"
+            : (s.DeviceConnected && s.ScannerPosition is { } scanPos ? $"Position: Fach {scanPos}" : "");
+
+        BtnPrev.IsEnabled = !busy;
+        BtnNext.IsEnabled = !busy;
+        BtnGoto.IsEnabled = !busy;
+        BtnReload.IsEnabled = !busy;
+        BtnStartBatch.IsEnabled = s.State == EngineState.Idle;
+        BtnScanCurrent.IsEnabled = s.State == EngineState.Idle && s.DeviceConnected && _selectedOrderId is not null && _selectedMagNumber is not null;
+        UpdateScanCurrentTooltip(s);
+        BtnPause.IsEnabled = busy;
+        BtnStop.IsEnabled = s.State != EngineState.Idle;
+
+        // Alert banner
+        if (paused)
+        {
+            AlertBanner.Visibility = Visibility.Visible;
+            AlertBannerText.Text = string.IsNullOrWhiteSpace(s.Message) ? $"Pausiert bei Fach {s.Position}." : s.Message;
+        }
+        else
+        {
+            AlertBanner.Visibility = Visibility.Collapsed;
+        }
+
+        // Giant live header
+        if (s.State != EngineState.Idle)
+        {
+            LiveMagTitle.Text = $"{s.MagazineName} ({(paused ? "PAUSIERT" : "läuft")})";
+            LivePosBig.Text = $"Fach {s.Position}";
+            LiveCapBig.Text = $"von {s.Capacity}";
+            int handled = s.Scanned + s.Empty;
+            double pct = s.Capacity > 0 ? Math.Clamp(100.0 * (handled + s.SlideProgress) / s.Capacity, 0, 100) : 0;
+            LiveProgressBar.Value = pct;
+            LiveCountsText.Text = $"{s.Scanned} Dias gesichert · {s.Empty} leer"
+                + (s.SecondsPerSlide is { } sp ? $" · Ø {sp:0} s/Dia" : "");
+            LiveSlideProgressText.Text = busy ? $"Aktuelles Dia: {s.SlideProgress * 100:0} %" : "Pausiert";
+
+            if (s.FinishAt is { } fin)
+            {
+                LiveFinishBig.Text = fin.ToLocalTime().ToString("HH:mm");
+                int mins = (int)Math.Ceiling(Math.Max(0, (fin - DateTimeOffset.Now).TotalMinutes));
+                LiveRemainingText.Text = $"noch ca. {mins} min";
+            }
+            else
+            {
+                LiveFinishBig.Text = "–";
+                LiveRemainingText.Text = paused ? "Schätzung läuft nach Fortsetzen weiter" : "Zeitmessung läuft…";
+            }
+        }
+        else
+        {
+            LiveMagTitle.Text = string.IsNullOrWhiteSpace(s.Message) ? "Bereit – neues Magazin links starten" : s.Message;
+            LivePosBig.Text = "Bereit";
+            LiveCapBig.Text = "";
+            LiveFinishBig.Text = "–";
+            LiveRemainingText.Text = "";
+            LiveProgressBar.Value = 0;
+            LiveCountsText.Text = s.DeviceConnected ? "Scanner bereit." : "Bitte Scanner einschalten und verbinden.";
+            LiveSlideProgressText.Text = "";
+        }
+
+        // Live preview image + filmstrip (reload only when last scanned slide changes!)
+        string? imgKey = s.OrderId is not null && s.MagazineNumber is not null && s.LastScannedPosition is not null
+            ? $"{s.OrderId}/{s.MagazineNumber}/{s.LastScannedPosition}"
+            : null;
+        if (imgKey is not null && imgKey != _lastLiveImageKey)
+        {
+            _lastLiveImageKey = imgKey;
+            var order = _store.Find(s.OrderId!);
+            var mag = order?.Magazine(s.MagazineNumber!.Value);
+            if (order is not null && mag is not null)
+            {
+                string previewPath = _store.PreviewPath(order, mag, s.LastScannedPosition!.Value);
+                var bmp = LoadBitmapSafe(previewPath, decodeWidth: 1000);
+                if (bmp is not null)
+                {
+                    LivePreviewImage.Source = bmp;
+                    LivePreviewPlaceholder.Visibility = Visibility.Collapsed;
+                    LivePreviewCaption.Text = $"{mag.Name} · Fach {s.LastScannedPosition.Value:D3}";
+                    LivePreviewCaptionBorder.Visibility = Visibility.Visible;
+                }
+                RefreshFilmstrip(order, mag);
+                if (_selectedOrderId == order.Id && _selectedMagNumber == mag.Number && MainTabs.SelectedIndex == 1)
+                {
+                    RefreshReviewGrid();
+                }
+            }
+        }
+
+        UpdateFooter(s);
+    }
+
+    private void RefreshFilmstrip(Order order, Magazine mag)
+    {
+        var recent = mag.Slides
+            .Where(x => x.State == SlideState.Scanned)
+            .OrderByDescending(x => x.Position)
+            .Take(6)
+            .Reverse()
+            .Select(x => new FilmstripItem(
+                $"#{x.Position:D3}",
+                LoadBitmapSafe(_store.ThumbPath(order, mag, x.Position), decodeWidth: 160)))
+            .ToList();
+        FilmstripList.ItemsSource = recent;
+    }
+
+    private void RefreshMagazineList()
+    {
+        var items = _store.Orders
+            .SelectMany(o => o.Magazines.OrderByDescending(m => m.Number).Select(m => new MagazineListItem(
+                o.Id, m.Number,
+                m.Name,
+                $"{m.ScannedCount}/{m.EffectiveCount} Dias · {m.EmptyCount} leer · {o.Settings.Dpi} dpi",
+                FormatState(m.State),
+                StateBrush(m.State),
+                m.State is MagazineState.Open or MagazineState.Interrupted or MagazineState.Paused)))
+            .ToList();
+
+        string? keepOrder = _selectedOrderId;
+        int? keepMag = _selectedMagNumber;
+        MagazineList.ItemsSource = items;
+
+        if (keepOrder is not null && keepMag is not null)
+        {
+            var match = items.FirstOrDefault(x => x.OrderId == keepOrder && x.Number == keepMag);
+            if (match is not null) MagazineList.SelectedItem = match;
+        }
+        else if (items.Count > 0)
+        {
+            MagazineList.SelectedIndex = 0;
+        }
+    }
+
+    private void RefreshReviewGrid()
+    {
+        if (_selectedOrderId is null || _selectedMagNumber is null) return;
+        var order = _store.Find(_selectedOrderId);
+        var mag = order?.Magazine(_selectedMagNumber.Value);
+        if (order is null || mag is null) return;
+
+        ReviewHeaderTitle.Text = $"{mag.Name} ({order.Settings.Dpi} dpi, Staub: {order.Settings.Dust})";
+        ReviewHeaderStats.Text = $"{mag.ScannedCount} Dias · {mag.EmptyCount} leer · {mag.FailedCount} Fehler · Status: {FormatState(mag.State)}";
+        BtnMarkReviewed.IsEnabled = mag.State is MagazineState.NeedsReview or MagazineState.Done;
+        BtnMarkReviewed.Content = mag.State == MagazineState.Done ? "Prüfung aufheben" : "Als geprüft markieren";
+
+        var tiles = new List<SlideTileItem>(mag.EffectiveCount);
+        for (int p = 1; p <= mag.EffectiveCount; p++)
+        {
+            var rec = mag.Slide(p);
+            BitmapSource? thumb = rec.State == SlideState.Scanned
+                ? LoadBitmapSafe(_store.ThumbPath(order, mag, p), decodeWidth: 160)
+                : null;
+            string center = rec.State switch
+            {
+                SlideState.Empty => "leer",
+                SlideState.Failed => "Fehler",
+                SlideState.Pending => "offen",
+                _ => ""
+            };
+            string flag = rec.Flags.Count > 0 ? "⚠" : "";
+            var border = rec.State switch
+            {
+                SlideState.Failed => new SolidColorBrush(System.Windows.Media.Color.FromRgb(220, 68, 55)),
+                SlideState.Empty => new SolidColorBrush(System.Windows.Media.Color.FromRgb(75, 85, 99)),
+                _ when rec.Flags.Count > 0 => new SolidColorBrush(System.Windows.Media.Color.FromRgb(234, 179, 8)),
+                _ => new SolidColorBrush(System.Windows.Media.Color.FromRgb(45, 55, 72))
+            };
+            border.Freeze();
+            tiles.Add(new SlideTileItem(p, $"#{p:D3}", center, flag, thumb, border));
+        }
+        SlideGrid.ItemsSource = tiles;
+    }
+
+    private void RefreshLog()
+    {
+        LogTextBox.Text = string.Join(Environment.NewLine, _log.Tail(200));
+        LogTextBox.ScrollToEnd();
+    }
+
+    private void UpdateFooter(EngineStatus? status = null)
+    {
+        var s = _settingsStore.Current;
+        var st = status ?? _engine.GetStatus();
+        string lanHint = s.StatusboardInLan ? $" · Handy-Statusboard: http://{_localIp}:{s.Port}/status" : "";
+        string alertHint = !string.IsNullOrWhiteSpace(s.Engine.NtfyUrl) ? " · Handy-Push (ntfy) aktiv" : "";
+        FooterLeftText.Text = $"API: {_runInfo.Url}{lanHint}{alertHint}";
+        FooterLeftText.ToolTip = FooterLeftText.Text;
+        string calText = st.LastCalibratedAt is { } cal
+            ? $"Kalibrierung: {cal.ToLocalTime():HH:mm}"
+            : "Kalibrierung: ausstehend";
+        long mb = Process.GetCurrentProcess().WorkingSet64 / (1024 * 1024);
+        FooterRightText.Text = $"{(_runInfo.Simulator ? "SIMULATOR · " : "")}{calText} · RAM: {mb} MB · Daten: {_runInfo.DataRoot}";
+    }
+
+    // ---------------------------------------------------------------- actions
+
+    private void OnCapPreset(object sender, RoutedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.Button b && b.Content is string text) CapacityBox.Text = text;
+    }
+
+    private void OnStartBatch(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (!int.TryParse(CapacityBox.Text, out int cap) || cap is < 1 or > 200)
+                throw new ArgumentException("Fachzahl muss zwischen 1 und 200 liegen.");
+
+            var scanSettings = ReadQuickStartSettings();
+            _settingsStore.Current.Defaults = scanSettings.Clone();
+            _settingsStore.Current.DefaultCapacity = cap;
+            _settingsStore.Save();
+
+            string group = _settingsStore.Current.DefaultBatchGroup;
+            var order = _store.GetOrCreateBatchGroup(group, scanSettings);
+            order.Settings = scanSettings;
+            _store.Save(order);
+
+            string name = string.IsNullOrWhiteSpace(MagNameBox.Text) ? _store.SuggestNextMagazineName(group) : MagNameBox.Text.Trim();
+            var mag = _store.AddMagazine(order, name, cap);
+
+            _selectedOrderId = order.Id;
+            _selectedMagNumber = mag.Number;
+            _lastLiveImageKey = null;
+
+            _engine.StartMagazine(order.Id, mag.Number);
+            SuggestNextName();
+            MainTabs.SelectedIndex = 0;
+            RefreshAll();
+        }
+        catch (Exception ex)
+        {
+            ShowError("Start fehlgeschlagen", ex.Message);
+        }
+    }
+
+    private async void OnScanCurrentSlide(object sender, RoutedEventArgs e)
+    {
+        if (_selectedOrderId is null || _selectedMagNumber is null)
+        {
+            ShowError("Kein Magazin gewählt", "Bitte zuerst links ein Magazin auswählen.");
+            return;
+        }
+        var order = _store.Find(_selectedOrderId);
+        var mag = order?.Magazine(_selectedMagNumber.Value);
+        if (order is null || mag is null) return;
+
+        var status = _engine.GetStatus();
+        int targetPos = ResolveSingleScanSlot(mag, status.ScannerPosition);
+        if (mag.Slide(targetPos).State == SlideState.Scanned)
+        {
+            var answer = System.Windows.MessageBox.Show(
+                $"Fach {targetPos:D3} in „{mag.Name}“ wurde bereits gescannt.\n\nAktuelles Dia im Scanner trotzdem als Fach {targetPos:D3} speichern und überschreiben?",
+                "Fach überschreiben?",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+            if (answer != MessageBoxResult.Yes) return;
+        }
+
+        try
+        {
+            var scanSettings = ReadQuickStartSettings();
+            _lastLiveImageKey = null;
+            MainTabs.SelectedIndex = 0;
+            await _engine.ScanCurrentSlideAsync(order.Id, mag.Number, targetPos, scanSettings, keepIfEmpty: true);
+            RefreshAll();
+            RefreshReviewGrid();
+        }
+        catch (Exception ex)
+        {
+            ShowError("Einzelscan fehlgeschlagen", ex.Message);
+        }
+    }
+
+    private void UpdateScanCurrentTooltip(EngineStatus s)
+    {
+        if (_selectedOrderId is null || _selectedMagNumber is null)
+        {
+            BtnScanCurrent.ToolTip = "Bitte zuerst oben ein Magazin auswählen.";
+            return;
+        }
+        var mag = _store.Find(_selectedOrderId)?.Magazine(_selectedMagNumber.Value);
+        if (mag is null) return;
+        int targetPos = ResolveSingleScanSlot(mag, s.ScannerPosition);
+        BtnScanCurrent.ToolTip = $"Scannt das aktuell im Scanner stehende Dia (ohne Magazinvorschub) als Fach {targetPos:D3} in „{mag.Name}“.";
+    }
+
+    private static int ResolveSingleScanSlot(Magazine mag, int? scannerPos)
+    {
+        if (scannerPos is { } sp && sp >= 1 && sp <= mag.Capacity) return sp;
+        return mag.FirstOpenPosition() ?? 1;
+    }
+
+    private void OnContinueSelectedMagazine(object sender, RoutedEventArgs e)
+    {
+        if (_selectedOrderId is null || _selectedMagNumber is null) return;
+        try
+        {
+            _engine.StartMagazine(_selectedOrderId, _selectedMagNumber.Value);
+            MainTabs.SelectedIndex = 0;
+            RefreshAll();
+        }
+        catch (Exception ex)
+        {
+            ShowError("Fortsetzen fehlgeschlagen", ex.Message);
+        }
+    }
+
+    private void OnPause(object sender, RoutedEventArgs e) => _engine.RequestPause();
+    private void OnStop(object sender, RoutedEventArgs e) => _engine.Stop();
+    private void OnResumeRetry(object sender, RoutedEventArgs e) => SafeRun(() => _engine.Resume(ResumeMode.RetryCurrent));
+    private void OnResumeSkip(object sender, RoutedEventArgs e) => SafeRun(() => _engine.Resume(ResumeMode.SkipCurrent));
+
+    private async void OnConnect(object sender, RoutedEventArgs e)
+    {
+        BtnConnect.IsEnabled = false;
+        try
+        {
+            if (await _engine.ConnectAsync() is { } err) ShowError("Verbindung fehlgeschlagen", err);
+        }
+        finally
+        {
+            BtnConnect.IsEnabled = true;
+            RefreshLiveStatus();
+        }
+    }
+
+    private async void OnPrevSlide(object sender, RoutedEventArgs e) => await RunDeviceCommand((d, ct) => d.PreviousSlideAsync(ct));
+    private async void OnNextSlide(object sender, RoutedEventArgs e) => await RunDeviceCommand((d, ct) => d.NextSlideAsync(ct));
+    private async void OnReloadMagazine(object sender, RoutedEventArgs e) => await RunDeviceCommand((d, ct) => d.ReloadMagazineAsync(ct));
+
+    private async void OnGotoSlide(object sender, RoutedEventArgs e)
+    {
+        if (!int.TryParse(GotoPosBox.Text, out int pos) || pos < 1) { ShowError("Ungültiges Fach", "Bitte eine Fachnummer ≥ 1 eingeben."); return; }
+        await RunDeviceCommand((d, ct) => d.GoToSlideAsync(pos, ct));
+    }
+
+    private void OnCalibrate(object sender, RoutedEventArgs e)
+    {
+        _engine.RequestCalibration();
+        _log.Add("Kalibrierung für das nächste Dia vorgemerkt.");
+        if (MainTabs.SelectedIndex == 2) RefreshLog();
+    }
+
+    private async Task RunDeviceCommand(Func<IScannerDevice, CancellationToken, Task> cmd)
+    {
+        try
+        {
+            await _engine.DeviceCommandAsync(cmd);
+        }
+        catch (Exception ex)
+        {
+            ShowError("Gerätebefehl fehlgeschlagen", ex.Message);
+        }
+    }
+
+    private void OnMagazineSelected(object sender, SelectionChangedEventArgs e)
+    {
+        if (MagazineList.SelectedItem is not MagazineListItem item) return;
+        _selectedOrderId = item.OrderId;
+        _selectedMagNumber = item.Number;
+        var s = _engine.GetStatus();
+        BtnContinueMag.IsEnabled = item.CanContinue && s.State == EngineState.Idle;
+        BtnScanCurrent.IsEnabled = s.State == EngineState.Idle && s.DeviceConnected;
+        UpdateScanCurrentTooltip(s);
+        RefreshReviewGrid();
+    }
+
+    private void OnSlideSelected(object sender, SelectionChangedEventArgs e)
+    {
+        if (SlideGrid.SelectedItem is not SlideTileItem tile || _selectedOrderId is null || _selectedMagNumber is null) return;
+        _selectedSlidePos = tile.Position;
+        var order = _store.Find(_selectedOrderId);
+        var mag = order?.Magazine(_selectedMagNumber.Value);
+        if (order is null || mag is null) return;
+        var rec = mag.Slide(tile.Position);
+
+        InspectPreviewImage.Source = rec.State == SlideState.Scanned
+            ? LoadBitmapSafe(_store.PreviewPath(order, mag, tile.Position), decodeWidth: 600)
+            : null;
+        string flags = rec.Flags.Count > 0 ? $" · Hinweise: {string.Join(", ", rec.Flags)}" : "";
+        string err = !string.IsNullOrWhiteSpace(rec.Error) ? $"\nFehler: {rec.Error}" : "";
+        InspectInfoText.Text = $"Fach {tile.Position:D3} · {rec.State} · Drehung {rec.Rotation}°{flags}{err}";
+
+        bool idle = _engine.GetStatus().State == EngineState.Idle;
+        bool hasImage = rec.State == SlideState.Scanned && rec.HasRaw;
+        BtnRotLeft.IsEnabled = hasImage;
+        BtnRotRight.IsEnabled = hasImage;
+        BtnRescan.IsEnabled = idle;
+        BtnMarkEmpty.IsEnabled = idle;
+    }
+
+    private async void OnRotateLeft(object sender, RoutedEventArgs e) => await RotateSelected(-90);
+    private async void OnRotateRight(object sender, RoutedEventArgs e) => await RotateSelected(90);
+
+    private async Task RotateSelected(int delta)
+    {
+        if (_selectedOrderId is null || _selectedMagNumber is null || _selectedSlidePos is null) return;
+        try
+        {
+            var order = _store.Find(_selectedOrderId)!;
+            var rec = order.Magazine(_selectedMagNumber.Value)!.Slide(_selectedSlidePos.Value);
+            await _engine.RedevelopAsync(_selectedOrderId, _selectedMagNumber.Value, _selectedSlidePos.Value, rec.Rotation + delta);
+            RefreshReviewGrid();
+        }
+        catch (Exception ex) { ShowError("Drehen fehlgeschlagen", ex.Message); }
+    }
+
+    private async void OnRescanSlide(object sender, RoutedEventArgs e)
+    {
+        if (_selectedOrderId is null || _selectedMagNumber is null || _selectedSlidePos is null) return;
+        try
+        {
+            await _engine.RescanAsync(_selectedOrderId, _selectedMagNumber.Value, _selectedSlidePos.Value, keepIfEmpty: false);
+            RefreshReviewGrid();
+        }
+        catch (Exception ex) { ShowError("Nachscannen fehlgeschlagen", ex.Message); }
+    }
+
+    private void OnMarkEmptySlide(object sender, RoutedEventArgs e)
+    {
+        if (_selectedOrderId is null || _selectedMagNumber is null || _selectedSlidePos is null) return;
+        SafeRun(() =>
+        {
+            _engine.MarkEmpty(_selectedOrderId, _selectedMagNumber.Value, _selectedSlidePos.Value);
+            RefreshReviewGrid();
+        });
+    }
+
+    private void OnMarkReviewed(object sender, RoutedEventArgs e)
+    {
+        if (_selectedOrderId is null || _selectedMagNumber is null) return;
+        SafeRun(() =>
+        {
+            var mag = _store.Find(_selectedOrderId)?.Magazine(_selectedMagNumber.Value);
+            if (mag is null) return;
+            _engine.SetReviewed(_selectedOrderId, _selectedMagNumber.Value, mag.State != MagazineState.Done);
+            RefreshAll();
+            RefreshReviewGrid();
+        });
+    }
+
+    private void OnRefreshReview(object sender, RoutedEventArgs e) => RefreshReviewGrid();
+    private void OnRefreshLog(object sender, RoutedEventArgs e) => RefreshLog();
+
+    private void OnOpenSettings(object sender, RoutedEventArgs e)
+    {
+        var win = new SettingsWindow(_settingsStore, _notifier) { Owner = this };
+        if (win.ShowDialog() == true)
+        {
+            ApplyDefaultsToQuickStart();
+            UpdateFooter();
+            SuggestNextName();
+        }
+    }
+
+    private void OnOpenDataFolder(object sender, RoutedEventArgs e) => OpenFolder(_store.OrdersRoot);
+    private void OnOpenLogFolder(object sender, RoutedEventArgs e) => OpenFolder(Path.Combine(_runInfo.DataRoot, "protokoll"));
+
+    private void OnOpenSelectedMagazineFolder(object sender, RoutedEventArgs e)
+    {
+        if (_selectedOrderId is null || _selectedMagNumber is null) return;
+        var order = _store.Find(_selectedOrderId);
+        var mag = order?.Magazine(_selectedMagNumber.Value);
+        if (order is not null && mag is not null) OpenFolder(_store.MagazineDir(order, mag));
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private ScanSettings ReadQuickStartSettings()
+    {
+        int dpi = int.Parse(((ComboBoxItem)DpiCombo.SelectedItem).Tag.ToString()!);
+        var dust = Enum.Parse<DustLevel>(((ComboBoxItem)DustCombo.SelectedItem).Tag.ToString()!);
+        var subsampling = Enum.Parse<JpegSubsampling>(((ComboBoxItem)SubsamplingCombo.SelectedItem).Tag.ToString()!);
+        if (!int.TryParse(JpegQualityBox.Text, out int q) || q is < 1 or > 100)
+            throw new ArgumentException("JPEG-Qualität muss zwischen 1 und 100 liegen.");
+        return new ScanSettings
+        {
+            Dpi = dpi,
+            Dust = dust,
+            AutoExposure = ChkAutoExp.IsChecked == true,
+            AutoContrast = ChkAutoContrast.IsChecked == true,
+            AutoBalance = ChkAutoBalance.IsChecked == true,
+            AutoCrop = ChkAutoCrop.IsChecked == true,
+            KeepRaw = ChkKeepRaw.IsChecked == true,
+            JpegQuality = q,
+            JpegSubsampling = subsampling
+        };
+    }
+
+    private static void SelectComboByTag(System.Windows.Controls.ComboBox combo, string tag)
+    {
+        foreach (ComboBoxItem item in combo.Items)
+        {
+            if (string.Equals(item.Tag?.ToString(), tag, StringComparison.OrdinalIgnoreCase))
+            {
+                combo.SelectedItem = item;
+                return;
+            }
+        }
+    }
+
+    private static BitmapSource? LoadBitmapSafe(string path, int decodeWidth)
+    {
+        if (!File.Exists(path)) return null;
+        try
+        {
+            var bmp = new BitmapImage();
+            bmp.BeginInit();
+            bmp.CacheOption = BitmapCacheOption.OnLoad;
+            bmp.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
+            bmp.DecodePixelWidth = decodeWidth;
+            bmp.UriSource = new Uri(path, UriKind.Absolute);
+            bmp.EndInit();
+            bmp.Freeze();
+            return bmp;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    private static void OpenFolder(string path)
+    {
+        Directory.CreateDirectory(path);
+        Process.Start(new ProcessStartInfo("explorer.exe", path) { UseShellExecute = true });
+    }
+
+    private static void SafeRun(Action action)
+    {
+        try { action(); }
+        catch (Exception ex) { ShowError("Fehler", ex.Message); }
+    }
+
+    private static void ShowError(string title, string message) =>
+        System.Windows.MessageBox.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
+
+    private static string FormatState(MagazineState state) => state switch
+    {
+        MagazineState.Open => "offen",
+        MagazineState.Running => "läuft",
+        MagazineState.Paused => "pausiert",
+        MagazineState.Interrupted => "unterbrochen",
+        MagazineState.NeedsReview => "prüfen",
+        MagazineState.Done => "fertig",
+        _ => state.ToString()
+    };
+
+    private static SolidColorBrush StateBrush(MagazineState state)
+    {
+        var c = state switch
+        {
+            MagazineState.Running => System.Windows.Media.Color.FromRgb(28, 128, 72),
+            MagazineState.Paused => System.Windows.Media.Color.FromRgb(210, 130, 15),
+            MagazineState.Interrupted => System.Windows.Media.Color.FromRgb(185, 65, 50),
+            MagazineState.NeedsReview => System.Windows.Media.Color.FromRgb(37, 99, 235),
+            MagazineState.Done => System.Windows.Media.Color.FromRgb(64, 74, 88),
+            _ => System.Windows.Media.Color.FromRgb(90, 98, 110)
+        };
+        var b = new SolidColorBrush(c);
+        b.Freeze();
+        return b;
+    }
+
+    private static string GetLocalIp()
+    {
+        try
+        {
+            using var s = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, 0);
+            s.Connect("8.8.8.8", 65530);
+            return ((IPEndPoint)s.LocalEndPoint!).Address.ToString();
+        }
+        catch { return "localhost"; }
+    }
+
+    private sealed record MagazineListItem(
+        string OrderId, int Number, string Title, string Subtitle, string StateLabel, SolidColorBrush BadgeColor, bool CanContinue);
+
+    private sealed record FilmstripItem(string Label, BitmapSource? Thumbnail);
+
+    private sealed record SlideTileItem(
+        int Position, string PosLabel, string CenterTag, string FlagLabel, BitmapSource? Thumbnail, SolidColorBrush BorderColor);
+}

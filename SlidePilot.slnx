@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/SlidePilot.App/SlidePilot.App.csproj" />
+    <Project Path="src/SlidePilot.Cli/SlidePilot.Cli.csproj" />
+    <Project Path="src/SlidePilot.Core/SlidePilot.Core.csproj" />
+    <Project Path="src/SlidePilot.Engine/SlidePilot.Engine.csproj" />
+    <Project Path="src/SlidePilot.Mcp/SlidePilot.Mcp.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/SlidePilot.Tests/SlidePilot.Tests.csproj" />
+  </Folder>
+</Solution>
