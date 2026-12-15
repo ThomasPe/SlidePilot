@@ -482,7 +482,11 @@ public sealed class PieScannerDevice : IDisposable
 
             // Verified live on DigitDia 6000 FW 1.16: indexed lines arrive already vertically aligned by firmware (offset=0).
             var realigner = new CcdLineRealigner(geom.WidthPx, bits, hasIr, filterOffset1: 0, filterOffset2: 0, activeShading);
-            var image = new ScannedSlideImage(geom.WidthPx, geom.HeightLines, bits, req.Dpi, status.CurrentSlideIndex, hasIr);
+            int rot = Profile.DefaultRotationDegrees;
+            bool swapAxes = rot is 90 or 270;
+            int outWidth = swapAxes ? geom.HeightLines : geom.WidthPx;
+            int outHeight = swapAxes ? geom.WidthPx : geom.HeightLines;
+            var image = new ScannedSlideImage(outWidth, outHeight, bits, req.Dpi, status.CurrentSlideIndex, hasIr);
 
             int totalChannelLines = geom.HeightLines * channels;
             // Read ~1 MB per SCSI 0x08 READ (GenesysScsiBridge splits into <= 0xFFF0 bulk chunks automatically).
@@ -527,7 +531,7 @@ public sealed class PieScannerDevice : IDisposable
                     {
                         if (y < geom.HeightLines)
                         {
-                            image.WriteRow(y, r, g, b, ir);
+                            image.WriteRowRotated(y, geom.WidthPx, geom.HeightLines, rot, r, g, b, ir);
                         }
                     });
                 }

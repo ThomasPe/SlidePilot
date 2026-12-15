@@ -237,4 +237,37 @@ public class ProtocolAndImagingTests
             if (Directory.Exists(outDir)) Directory.Delete(outDir, recursive: true);
         }
     }
+
+    [Fact]
+    public void ScannedSlideImage_WriteRowRotated270_MapsAllFourCornersCorrectly()
+    {
+        // Source 4x3 (W=4, H=3) rotated 270° CW (90° CCW) -> output 3x4 (outW=3, outH=4).
+        // Right edge (x=3) becomes Top (dstY=0); Top edge (y=0) becomes Left (dstX=0).
+        const int srcW = 4, srcH = 3;
+        var img = new ScannedSlideImage(width: srcH, height: srcW, bitsPerChannel: 16, dpi: 2500, slideIndex: 1, hasInfrared: true);
+
+        ushort[] r = new ushort[srcW], g = new ushort[srcW], b = new ushort[srcW], ir = new ushort[srcW];
+        for (int y = 0; y < srcH; y++)
+        {
+            for (int x = 0; x < srcW; x++)
+            {
+                ushort tag = (ushort)(y * 100 + x + 1);
+                r[x] = tag; g[x] = (ushort)(tag + 1000); b[x] = (ushort)(tag + 2000); ir[x] = (ushort)(tag + 3000);
+            }
+            img.WriteRowRotated(y, srcW, srcH, 270, r, g, b, ir);
+        }
+
+        ushort PixelR(int dx, int dy) => img.RgbSamples[(dy * img.Width + dx) * 3];
+        ushort PixelIr(int dx, int dy) => img.InfraredSamples![dy * img.Width + dx];
+
+        // src (x=3, y=0) -> dst (0, 0), tag=4
+        Assert.Equal((ushort)4, PixelR(0, 0));
+        Assert.Equal((ushort)3004, PixelIr(0, 0));
+        // src (x=3, y=2) -> dst (2, 0), tag=204
+        Assert.Equal((ushort)204, PixelR(2, 0));
+        // src (x=0, y=0) -> dst (0, 3), tag=1
+        Assert.Equal((ushort)1, PixelR(0, 3));
+        // src (x=0, y=2) -> dst (2, 3), tag=201
+        Assert.Equal((ushort)201, PixelR(2, 3));
+    }
 }

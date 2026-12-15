@@ -50,6 +50,84 @@ public sealed class ScannedSlideImage
     }
 
     /// <summary>
+    /// Writes one scanline directly into its rotated output coordinates with zero extra memory allocation.
+    /// When <paramref name="clockwiseDegrees"/> is 90 or 270, the image must be constructed with Width=srcHeight, Height=srcWidth.
+    /// </summary>
+    public void WriteRowRotated(
+        int srcY,
+        int srcWidth,
+        int srcHeight,
+        int clockwiseDegrees,
+        ReadOnlySpan<ushort> r,
+        ReadOnlySpan<ushort> g,
+        ReadOnlySpan<ushort> b,
+        ReadOnlySpan<ushort> ir)
+    {
+        int rot = ((clockwiseDegrees % 360) + 360) % 360;
+        if (rot == 0)
+        {
+            WriteRow(srcY, r, g, b, ir);
+            return;
+        }
+        if (srcY < 0 || srcY >= srcHeight) return;
+
+        bool writeIr = InfraredSamples is not null && !ir.IsEmpty;
+        switch (rot)
+        {
+            case 270: // 90° counter-clockwise: (x, y) -> (y, srcWidth - 1 - x)
+            {
+                int dstX = srcY;
+                if (dstX < 0 || dstX >= Width) return;
+                for (int x = 0; x < srcWidth; x++)
+                {
+                    int dstY = srcWidth - 1 - x;
+                    int p = dstY * Width + dstX;
+                    int idx = p * 3;
+                    RgbSamples[idx] = r[x];
+                    RgbSamples[idx + 1] = g[x];
+                    RgbSamples[idx + 2] = b[x];
+                    if (writeIr) InfraredSamples![p] = ir[x];
+                }
+                break;
+            }
+            case 90: // 90° clockwise: (x, y) -> (srcHeight - 1 - y, x)
+            {
+                int dstX = srcHeight - 1 - srcY;
+                if (dstX < 0 || dstX >= Width) return;
+                for (int x = 0; x < srcWidth; x++)
+                {
+                    int p = x * Width + dstX;
+                    int idx = p * 3;
+                    RgbSamples[idx] = r[x];
+                    RgbSamples[idx + 1] = g[x];
+                    RgbSamples[idx + 2] = b[x];
+                    if (writeIr) InfraredSamples![p] = ir[x];
+                }
+                break;
+            }
+            case 180: // 180°: (x, y) -> (srcWidth - 1 - x, srcHeight - 1 - y)
+            {
+                int dstY = srcHeight - 1 - srcY;
+                if (dstY < 0 || dstY >= Height) return;
+                int rowBase = dstY * Width;
+                for (int x = 0; x < srcWidth; x++)
+                {
+                    int p = rowBase + (srcWidth - 1 - x);
+                    int idx = p * 3;
+                    RgbSamples[idx] = r[x];
+                    RgbSamples[idx + 1] = g[x];
+                    RgbSamples[idx + 2] = b[x];
+                    if (writeIr) InfraredSamples![p] = ir[x];
+                }
+                break;
+            }
+            default:
+                WriteRow(srcY, r, g, b, ir);
+                break;
+        }
+    }
+
+    /// <summary>
     /// Converts the image (or its IR channel) to 8-bit BGRA32 bytes for direct rendering in WinUI 3 WriteableBitmap.
     /// </summary>
     public byte[] ToBgra8Preview(bool showInfrared = false)

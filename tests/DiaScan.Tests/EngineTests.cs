@@ -352,6 +352,35 @@ public class EngineTests
         Assert.Contains(1, env.Sim.JamAt); // Slot 1 was scanned in place without stepping into it.
         Assert.NotNull(env.Engine.GetStatus().LastCalibratedAt);
     }
+
+    [Fact]
+    public async Task HardwareScanButton_FiresOnRisingEdge_AndDebouncesWhileHeld()
+    {
+        using var env = new TestEnv();
+        var pressed = new List<int>();
+        env.Engine.HardwareButtonPressed += code => pressed.Add(code);
+
+        await env.Engine.ConnectAsync();
+
+        Assert.Equal(0, await env.Engine.PollHardwareButtonOnceAsync());
+        Assert.Empty(pressed);
+
+        env.Sim.ButtonState = 1;
+        Assert.Equal(1, await env.Engine.PollHardwareButtonOnceAsync());
+        Assert.Single(pressed);
+        Assert.Equal(1, pressed[0]);
+
+        // Held down: must not double-fire.
+        Assert.Equal(0, await env.Engine.PollHardwareButtonOnceAsync());
+        Assert.Single(pressed);
+
+        // Released, then pressed again: fires a second time.
+        env.Sim.ButtonState = 0;
+        Assert.Equal(0, await env.Engine.PollHardwareButtonOnceAsync());
+        env.Sim.ButtonState = 1;
+        Assert.Equal(1, await env.Engine.PollHardwareButtonOnceAsync());
+        Assert.Equal(2, pressed.Count);
+    }
 }
 
 public class StorageTests

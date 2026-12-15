@@ -54,6 +54,7 @@ public partial class MainWindow : Window
         SuggestNextName();
 
         _engine.Changed += OnEngineChanged;
+        _engine.HardwareButtonPressed += OnHardwareButtonPressed;
 
         // Gentle 1-second timer for live countdown / RAM-friendly status refresh.
         _uiTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -75,7 +76,26 @@ public partial class MainWindow : Window
         }
         _uiTimer.Stop();
         _engine.Changed -= OnEngineChanged;
+        _engine.HardwareButtonPressed -= OnHardwareButtonPressed;
         base.OnClosing(e);
+    }
+
+    private void OnHardwareButtonPressed(int buttonCode)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            var s = _engine.GetStatus();
+            if (s.State == EngineState.Idle)
+            {
+                OnStartBatch(this, new RoutedEventArgs());
+            }
+            else if (s.State == EngineState.Paused)
+            {
+                SafeRun(() => _engine.Resume(ResumeMode.RetryCurrent));
+            }
+            if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+            Activate();
+        });
     }
 
     private void OnEngineChanged()

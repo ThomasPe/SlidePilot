@@ -5,7 +5,7 @@ using DiaScan.Core.Transport;
 
 namespace DiaScan.Engine;
 
-public sealed record DeviceStatus(int CurrentSlide, bool FeederReady, bool LastFrame, string RawHex);
+public sealed record DeviceStatus(int CurrentSlide, bool FeederReady, bool LastFrame, string RawHex, int ButtonState = 0);
 
 /// <summary>What the scan engine needs from a scanner. Keeps the engine independent of USB and testable.</summary>
 public interface IScannerDevice : IDisposable
@@ -78,7 +78,7 @@ public sealed class PieScannerAdapter(PieScannerDevice device) : IScannerDevice
     }
 
     private static DeviceStatus Map(ScannerStatus s) =>
-        new(s.CurrentSlideIndex, s.IsSlideFeederReady, s.IsLastFrame, Convert.ToHexString(s.RawBytes));
+        new(s.CurrentSlideIndex, s.IsSlideFeederReady, s.IsLastFrame, Convert.ToHexString(s.RawBytes), s.ButtonState);
 
     public void Dispose() => device.Dispose();
 }
@@ -124,6 +124,8 @@ public sealed class SimulatorOptions
     public HashSet<int> EmptyAt { get; } = [];
     /// <summary>Slides that come out very dark.</summary>
     public HashSet<int> DarkAt { get; } = [];
+    /// <summary>Simulated physical scanner button state in 0xDD[0..1] (0 = none, 1 = SCAN, 2 = secondary).</summary>
+    public ushort ButtonState { get; set; }
 }
 
 /// <summary>
@@ -132,20 +134,25 @@ public sealed class SimulatorOptions
 /// </summary>
 public sealed class SimulatedScanner : IScannerDevice
 {
+    private readonly MockDigitDiaTransport _transport;
     private readonly PieScannerAdapter _inner;
     private readonly SimulatorOptions _options;
 
     public SimulatedScanner(SimulatorOptions options, Action<string> log)
     {
         _options = options;
-        var transport = new MockDigitDiaTransport(magazineCapacity: options.MagazineCapacity);
-        _inner = new PieScannerAdapter(PieScannerDevice.InitializeFromTransport(transport, skipDelays: true, log));
+        _transport = new MockDigitDiaTransport(magazineCapacity: options.MagazineCapacity);
+        _inner = new PieScannerAdapter(PieScannerDevice.InitializeFromTransport(_transport, skipDelays: true, log));
     }
 
     public string Name => "Simulator (DigitDia 6000)";
     public bool IsSimulator => true;
 
-    public Task<DeviceStatus> GetStatusAsync(CancellationToken ct) => _inner.GetStatusAsync(ct);
+    public Task<DeviceStatus> GetStatusAsync(CancellationToken ct)
+    {
+        _transport.SimulatedButtonState = _options.ButtonState;
+        return _inner.GetStatusAsync(ct);
+    }
     public Task PreviousSlideAsync(CancellationToken ct) => _inner.PreviousSlideAsync(ct);
     public Task ReloadMagazineAsync(CancellationToken ct) => _inner.ReloadMagazineAsync(ct);
 

@@ -24,6 +24,12 @@ public sealed record ScannerStatus(
     /// <summary>Bit 5 (0x20) of buf[6] indicates end-of-magazine / last frame (GetStatusLastFrame).</summary>
     public bool IsLastFrame => (StatusFlags & 0x20) != 0;
 
+    /// <summary>Verified in DD6000.dll (0x10014C2C): buf[0..1] == 1 indicates the physical SCAN button was pressed.</summary>
+    public bool IsScanButtonPressed => ButtonState == 1;
+
+    /// <summary>Verified in DD6000.dll (0x10014C3A): buf[0..1] == 2 indicates the secondary hardware button was pressed.</summary>
+    public bool IsSecondaryButtonPressed => ButtonState == 2;
+
     public static ScannerStatus Parse(ReadOnlySpan<byte> data)
     {
         if (data.Length < ExpectedLength)

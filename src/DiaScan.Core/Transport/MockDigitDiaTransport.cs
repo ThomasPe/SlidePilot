@@ -54,6 +54,9 @@ public sealed class MockDigitDiaTransport : IUsbBridgeTransport
     public string DevicePath => @"\\.\MockDigitDia6000";
     public ushort VendorId => 0x05E3;
     public ushort ProductId => 0x0142;
+    /// <summary>Simulated physical scanner button value returned in 0xDD[0..1] (1 = SCAN button, 2 = secondary). Cleared after read if auto-clear is true.</summary>
+    public ushort SimulatedButtonState { get; set; }
+
     public bool IsOpen { get; private set; } = true;
 
     public int CurrentSlide => _currentSlide;
@@ -250,6 +253,7 @@ public sealed class MockDigitDiaTransport : IUsbBridgeTransport
 
             case 0xDD: // GET_CONTROL_BIT_LIST (12 bytes)
                 _dataInBuf = new byte[12];
+                BinaryPrimitives.WriteUInt16LittleEndian(_dataInBuf.AsSpan(0, 2), SimulatedButtonState);
                 _dataInBuf[2] = (byte)_currentSlide;
                 _dataInBuf[3] = 0x01;
                 _dataInBuf[4] = _slideLoaded ? (byte)1 : (byte)0;

@@ -79,10 +79,16 @@ public sealed class ScanEngine : IDisposable
     private Task _run = Task.CompletedTask;
     private CancellationTokenSource? _stop;
     private TaskCompletionSource<ResumeMode>? _resume;
+    private readonly CancellationTokenSource _lifetime = new();
+    private readonly Task _buttonPoller;
+    private int _lastButtonState;
     private long _lastProgressTick;
 
     /// <summary>Raised on every visible change. Handlers must be quick and must not throw.</summary>
     public event Action? Changed;
+
+    /// <summary>Raised when a physical hardware button on the scanner (0xDD[0..1]) is pressed (1 = SCAN, 2 = secondary).</summary>
+    public event Action<int>? HardwareButtonPressed;
 
     public ScanEngine(OrderStore store, DurationStats stats, IDeviceFactory factory, INotifier notifier, EngineOptions options, EngineLog log)
     {
@@ -92,6 +98,7 @@ public sealed class ScanEngine : IDisposable
         _notifier = notifier;
         _options = options;
         _log = log;
+        _buttonPoller = Task.Run(() => RunButtonPollerAsync(_lifetime.Token));
     }
 
     public EngineOptions Options => _options;
@@ -840,8 +847,77 @@ public sealed class ScanEngine : IDisposable
         }
     }
 
+    /// <summary>
+    /// Non-blocking single poll of the scanner's physical button register (0xDD[0..1]).
+    /// Fires <see cref="HardwareButtonPressed"/> on rising edge (0 -> non-zero) and never blocks active scans.
+    /// </summary>
+    public async Task<int> PollHardwareButtonOnceAsync(CancellationToken ct = default)
+    {
+        if (!await _deviceGate.WaitAsync(0, ct)) return 0;
+        try
+        {
+            IScannerDevice? dev;
+            lock (_gate)
+            {
+                if (_state == EngineState.Scanning) return 0;
+                dev = _device;
+            }
+            if (dev is null) return 0;
+
+            var st = await dev.GetStatusAsync(ct);
+            int cur = st.ButtonState;
+            if (cur != 0 && cur != _lastButtonState)
+            {
+                _lastButtonState = cur;
+                _log.Add($"Hardware-Taste am Scanner gedrückt (Code {cur}, 0xDD={st.RawHex}).");
+                try { HardwareButtonPressed?.Invoke(cur); }
+                catch (Exception ex) { _log.Add($"Hardware-Tasten-Handler fehlgeschlagen: {ex.Message}"); }
+                return cur;
+            }
+            if (cur == 0) _lastButtonState = 0;
+            return 0;
+        }
+        finally
+        {
+            _deviceGate.Release();
+        }
+    }
+
+    private async Task RunButtonPollerAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                await Task.Delay(800, ct);
+                IScannerDevice? dev;
+                bool canPoll;
+                lock (_gate)
+                {
+                    dev = _device;
+                    canPoll = dev is not null && !dev.IsSimulator && _state != EngineState.Scanning;
+                }
+                if (!canPoll) continue;
+                await PollHardwareButtonOnceAsync(ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception)
+            {
+                // Ignore transient USB errors while idle; next tick will retry.
+            }
+        }
+    }
+
     public void Dispose()
     {
+        _lifetime.Cancel();
+        try { _buttonPoller.Wait(TimeSpan.FromSeconds(2)); }
+        catch (AggregateException) { }
+        _lifetime.Dispose();
+
         Stop();
         try
         {

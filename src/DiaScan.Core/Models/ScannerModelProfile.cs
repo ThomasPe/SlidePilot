@@ -11,7 +11,8 @@ public sealed record ScannerModelProfile(
     ushort[] SupportedDpis,
     bool HasSlideMagazine,
     bool HasInfraredChannel,
-    bool InvertStepDirection);
+    bool InvertStepDirection,
+    int DefaultRotationDegrees = 0);
 
 /// <summary>
 /// Multi-model registry for Reflecta / Pacific Image Electronics USB scanners.
@@ -30,7 +31,8 @@ public static class ScannerModelRegistry
         SupportedDpis: [250, 500, 1000, 2500, 5000],
         HasSlideMagazine: true,
         HasInfraredChannel: true,
-        InvertStepDirection: false);
+        InvertStepDirection: false,
+        DefaultRotationDegrees: 270); // Verified live on DD6000 FW 1.16: raw CCD scan is 90° CW vs upright slides & CyberView X
 
     public static readonly ScannerModelProfile DigitDia5000 = new(
         DisplayName: "Reflecta DigitDia 5000",
@@ -41,7 +43,8 @@ public static class ScannerModelRegistry
         SupportedDpis: [300, 600, 900, 1200, 1800, 2400, 3600],
         HasSlideMagazine: true,
         HasInfraredChannel: true,
-        InvertStepDirection: true); // Verified at DD6000.dll 0x10018D7E + 0x1001005E
+        InvertStepDirection: true, // Verified at DD6000.dll 0x10018D7E + 0x1001005E
+        DefaultRotationDegrees: 270);
 
     public static readonly ScannerModelProfile PowerSlide5000 = new(
         DisplayName: "Pacific Image PowerSlide 5000",
@@ -52,7 +55,8 @@ public static class ScannerModelRegistry
         SupportedDpis: [320, 400, 800, 1600, 3200, 6400],
         HasSlideMagazine: true,
         HasInfraredChannel: true,
-        InvertStepDirection: false);
+        InvertStepDirection: false,
+        DefaultRotationDegrees: 270);
 
     public static readonly ScannerModelProfile DigitDia7000 = new(
         DisplayName: "Reflecta DigitDia 7000",
@@ -63,7 +67,8 @@ public static class ScannerModelRegistry
         SupportedDpis: [250, 500, 1000, 2500, 5000, 7500, 10000],
         HasSlideMagazine: true,
         HasInfraredChannel: true,
-        InvertStepDirection: false);
+        InvertStepDirection: false,
+        DefaultRotationDegrees: 270);
 
     // Additional PIE USB scanners observed in PIEScanner.inf (ready for future expansion)
     public static readonly ScannerModelProfile Rps7200 = new(
@@ -134,7 +139,8 @@ public static class ScannerModelRegistry
                     [250, 500, 1000, 2500, 5000],
                     HasSlideMagazine: true,
                     HasInfraredChannel: true,
-                    InvertStepDirection: false)
+                    InvertStepDirection: false,
+                    DefaultRotationDegrees: 270)
             };
         }
 
