@@ -1,37 +1,29 @@
+using System.Globalization;
 using System.Net.Http.Json;
+using System.Resources;
 using System.Text.Json;
 using SlidePilot.Core.Models;
 using SlidePilot.Core.Protocol;
 using SlidePilot.Core.Transport;
 
-// slidepilot: command line for the running SlidePilot app. Talks to its local HTTP interface,
+// slidepilot-cli: command line for the running SlidePilot app. Talks to its local HTTP interface,
 // so everything goes through the same scan engine as the UI.
-
-const string Help = """
-    slidepilot-cli – Kommandozeile für die laufende SlidePilot-App
-
-      slidepilot-cli status                                  Zustand des Scanners und des laufenden Magazins
-      slidepilot-cli watch                                   Zustand alle 2 s, endet bei Pause oder Ende (Exit-Code 2 bei Pause)
-      slidepilot-cli probe                                   Rein lesender USB-Hardware-Dump (INQUIRY/0xDD/0xD7/Block95) für neue Modelle
-      slidepilot-cli batch <Name> <Größe> [--dpi N] [--quality N] [--subsampling 444|420]   Neues Magazin anlegen und direkt starten
-      slidepilot-cli magazines                               Alle Magazine mit Stand und Ordnerpfad
-      slidepilot-cli pause | stop
-      slidepilot-cli resume [--skip]                         Fortsetzen; --skip überspringt das aktuelle Fach
-      slidepilot-cli device connect|next|prev|reload|calibrate
-      slidepilot-cli device goto <Fach>
-      slidepilot-cli log [Zeilen]
-      slidepilot-cli sim stau|lesefehler|leer|dunkel <Fach>  (nur Simulator)
-
-    Erweitert (Stapel/Gruppen):
-      slidepilot-cli orders | order new <Name> [--dpi N] | order show <ID>
-      slidepilot-cli magazine add <ID> <Name> <Größe> | start <ID> <Nr> | rescan <ID> <Nr> <Fach>
-
-    Optionen: --url http://localhost:8080 (oder Umgebungsvariable SLIDEPILOT_URL), --json
-    """;
 
 var list = args.ToList();
 bool json = Take(list, "--json");
 string baseUrl = TakeValue(list, "--url") ?? Environment.GetEnvironmentVariable("SLIDEPILOT_URL") ?? "http://localhost:8080";
+string? langOpt = TakeValue(list, "--lang") ?? Environment.GetEnvironmentVariable("SLIDEPILOT_LANG");
+CultureInfo uiCulture = (langOpt ?? "").Trim().ToLowerInvariant() switch
+{
+    "de" => CultureInfo.GetCultureInfo("de-DE"),
+    "en" => CultureInfo.GetCultureInfo("en-US"),
+    _ => CultureInfo.CurrentUICulture
+};
+CultureInfo.CurrentUICulture = uiCulture;
+var rm = new ResourceManager("SlidePilot.Cli.Resources.CliStrings", typeof(Program).Assembly);
+string S(string key) => rm.GetString(key, uiCulture) ?? key;
+string F(string key, params object[] p) => string.Format(uiCulture, S(key), p);
+
 string? dpi = TakeValue(list, "--dpi");
 string? quality = TakeValue(list, "--quality");
 string? subsampling = TakeValue(list, "--subsampling");
@@ -39,7 +31,7 @@ bool skip = Take(list, "--skip");
 
 if (list.Count == 0 || list[0] is "help" or "--help" or "-h")
 {
-    Console.WriteLine(Help);
+    Console.WriteLine(S("Help"));
     return 0;
 }
 
@@ -72,8 +64,8 @@ try
 
         case "batch":
         {
-            string name = Need(1, "Magazinname");
-            int cap = int.Parse(Need(2, "Größe"));
+            string name = Need(1, "Name");
+            int cap = int.Parse(Need(2, "Size"));
             var started = await Post("api/batch/start", new
             {
                 name,
@@ -83,7 +75,7 @@ try
                 jpegSubsampling = subsampling
             });
             if (json) return Raw(started);
-            Console.WriteLine($"Gestartet: {Str(started, "name")} ({cap} Fächer) → {Str(started, "folder")}");
+            Console.WriteLine(F("StartedFmt", Str(started, "name"), cap, Str(started, "folder")));
             return 0;
         }
 
@@ -104,66 +96,67 @@ try
             if (json) return Raw(orders);
             foreach (var o in orders.EnumerateArray())
             {
-                Console.WriteLine($"{Str(o, "id")}  {Str(o, "customer"),-24} {o.GetProperty("done").GetInt32()} von {o.GetProperty("slots").GetInt32()} Fächern, {o.GetProperty("dpi").GetInt32()} dpi");
+                Console.WriteLine(F("OrderRowFmt", Str(o, "id"), Str(o, "customer"), o.GetProperty("done").GetInt32(), o.GetProperty("slots").GetInt32(), o.GetProperty("dpi").GetInt32()));
             }
             return 0;
         }
 
         case "order" when Arg(1) == "new":
         {
-            var created = await Post("api/orders", new { customer = Need(2, "Kunde"), dpi = dpi is null ? (int?)null : int.Parse(dpi) });
+            var created = await Post("api/orders", new { customer = Need(2, "Name"), dpi = dpi is null ? (int?)null : int.Parse(dpi) });
             if (json) return Raw(created);
-            Console.WriteLine($"Auftrag angelegt: {Str(created, "id")} ({Str(created, "customer")})");
+            Console.WriteLine(F("OrderCreatedFmt", Str(created, "id"), Str(created, "customer")));
             return 0;
         }
 
         case "order" when Arg(1) == "show":
         {
-            var order = await Get($"api/orders/{await OrderId(Need(2, "Auftrag"))}");
+            var order = await Get($"api/orders/{await OrderId(Need(2, "ID"))}");
             if (json) return Raw(order);
             Console.WriteLine($"{Str(order, "customer")} ({Str(order, "id")})");
             foreach (var m in order.GetProperty("magazines").EnumerateArray())
             {
                 var slides = m.GetProperty("slides").EnumerateArray().ToList();
                 int scanned = slides.Count(x => Str(x, "state") == "Scanned"), empty = slides.Count(x => Str(x, "state") == "Empty"), failed = slides.Count(x => Str(x, "state") == "Failed");
-                Console.WriteLine($"  {m.GetProperty("number").GetInt32():D2}  {Str(m, "name"),-28} {m.GetProperty("capacity").GetInt32(),3}  {State(Str(m, "state")),-16} {scanned} Dias, {empty} leer, {failed} fehlgeschlagen");
+                Console.WriteLine($"  {m.GetProperty("number").GetInt32():D2}  {Str(m, "name"),-28} {m.GetProperty("capacity").GetInt32(),3}  {State(Str(m, "state")),-16} {scanned} ok, {empty} empty, {failed} failed");
             }
             return 0;
         }
 
         case "magazine" when Arg(1) == "add":
         {
-            var mag = await Post($"api/orders/{await OrderId(Need(2, "Auftrag"))}/magazines", new { name = Need(3, "Name"), capacity = int.Parse(Need(4, "Größe")) });
+            var mag = await Post($"api/orders/{await OrderId(Need(2, "ID"))}/magazines", new { name = Need(3, "Name"), capacity = int.Parse(Need(4, "Size")) });
             if (json) return Raw(mag);
-            Console.WriteLine($"Magazin {mag.GetProperty("number").GetInt32():D2} „{Str(mag, "name")}“ hinzugefügt.");
+            Console.WriteLine(F("MagAddedFmt", mag.GetProperty("number").GetInt32(), Str(mag, "name")));
             return 0;
         }
 
         case "start":
-            return Ok(await Post($"api/orders/{await OrderId(Need(1, "Auftrag"))}/magazines/{int.Parse(Need(2, "Magazin-Nr"))}/start"), "Gestartet.");
+            return Ok(await Post($"api/orders/{await OrderId(Need(1, "ID"))}/magazines/{int.Parse(Need(2, "No"))}/start"), S("MsgStarted"));
         case "pause":
-            return Ok(await Post("api/scan/pause"), "Pause nach dem laufenden Dia.");
+            return Ok(await Post("api/scan/pause"), S("MsgPauseQueued"));
         case "stop":
-            return Ok(await Post("api/scan/stop"), "Gestoppt.");
+            return Ok(await Post("api/scan/stop"), S("MsgStopped"));
         case "resume":
-            return Ok(await Post($"api/scan/resume?mode={(skip ? "skip" : "retry")}"), skip ? "Weiter mit dem nächsten Fach." : "Fortgesetzt.");
+            return Ok(await Post($"api/scan/resume?mode={(skip ? "skip" : "retry")}"), skip ? S("MsgResumedSkip") : S("MsgResumed"));
         case "rescan":
-            return Ok(await Post($"api/orders/{await OrderId(Need(1, "Auftrag"))}/magazines/{int.Parse(Need(2, "Magazin-Nr"))}/slides/{int.Parse(Need(3, "Fach"))}/rescan"), "Nachgescannt.");
+            return Ok(await Post($"api/orders/{await OrderId(Need(1, "ID"))}/magazines/{int.Parse(Need(2, "No"))}/slides/{int.Parse(Need(3, "Slot"))}/rescan"), S("MsgRescanned"));
 
         case "device":
         {
-            string cmd = Need(1, "Befehl");
+            string cmd = Need(1, "Command");
             string path = cmd switch
             {
                 "connect" or "next" or "prev" or "reload" or "calibrate" => $"api/device/{cmd}",
-                "goto" => $"api/device/goto?pos={int.Parse(Need(2, "Fach"))}",
-                _ => throw new ArgumentException($"Unbekannter Gerätebefehl „{cmd}“.")
+                "goto" => $"api/device/goto?pos={int.Parse(Need(2, "Slot"))}",
+                "set-position" => $"api/device/set-position?pos={int.Parse(Need(2, "Slot"))}",
+                _ => throw new ArgumentException(F("ErrUnknownDeviceCmdFmt", cmd))
             };
             var result = await Post(path);
             if (json) return Raw(result);
             Console.WriteLine(result.TryGetProperty("currentSlide", out var cur)
-                ? $"Scanner steht auf Fach {cur.GetInt32()}{(result.GetProperty("lastFrame").GetBoolean() ? " (letztes Dia)" : "")}."
-                : "Erledigt.");
+                ? F("DevicePosFmt", cur.GetInt32(), result.GetProperty("lastFrame").GetBoolean() ? S("DeviceLastFrame") : "")
+                : S("MsgDone"));
             return 0;
         }
 
@@ -175,29 +168,29 @@ try
         }
 
         case "sim":
-            return Ok(await Post($"api/sim/{Need(1, "Art")}?pos={int.Parse(Need(2, "Fach"))}"), "Vorgemerkt.");
+            return Ok(await Post($"api/sim/{Need(1, "Kind")}?pos={int.Parse(Need(2, "Slot"))}"), S("MsgScheduled"));
 
         default:
-            Console.Error.WriteLine($"Unbekannter Befehl „{list[0]}“.\n");
-            Console.Error.WriteLine(Help);
+            Console.Error.WriteLine(F("ErrUnknownCmdFmt", list[0]) + "\n");
+            Console.Error.WriteLine(S("Help"));
             return 1;
     }
 }
 catch (HttpRequestException ex) when (ex.StatusCode is null)
 {
-    Console.Error.WriteLine($"SlidePilot ist unter {baseUrl} nicht erreichbar. Läuft die App? ({ex.Message})");
+    Console.Error.WriteLine(F("ErrUnreachableFmt", baseUrl, ex.Message));
     return 1;
 }
 catch (Exception ex) when (ex is ArgumentException or FormatException or InvalidOperationException or HttpRequestException)
 {
-    Console.Error.WriteLine($"Fehler: {ex.Message}");
+    Console.Error.WriteLine(F("ErrPrefixFmt", ex.Message));
     return 1;
 }
 
 // ------------------------------------------------------------------ helpers
 
 string? Arg(int i) => i < list.Count ? list[i] : null;
-string Need(int i, string name) => Arg(i) ?? throw new ArgumentException($"Angabe fehlt: {name}. Hilfe: slidepilot help");
+string Need(int i, string name) => Arg(i) ?? throw new ArgumentException(F("ErrMissingArgFmt", name));
 
 async Task<JsonElement> Get(string path) => await Read(await http.GetAsync(path));
 
@@ -246,17 +239,21 @@ void PrintStatus(JsonElement s)
         return;
     }
     string state = Str(s, "state");
-    string device = $"{Str(s, "device")}{(s.GetProperty("deviceConnected").GetBoolean() ? "" : " (nicht verbunden)")}";
+    string device = $"{Str(s, "device")}{(s.GetProperty("deviceConnected").GetBoolean() ? "" : S("StatusNotConnected"))}";
     if (state == "Idle")
     {
-        Console.WriteLine($"Bereit. Scanner: {device}. {Str(s, "message")}".TrimEnd());
+        Console.WriteLine(F("StatusIdleFmt", device, Str(s, "message")).TrimEnd());
         return;
     }
     string finish = s.GetProperty("finishAt").ValueKind == JsonValueKind.String
-        ? $", fertig um {s.GetProperty("finishAt").GetDateTimeOffset().ToLocalTime():HH:mm}"
+        ? F("StatusFinishFmt", s.GetProperty("finishAt").GetDateTimeOffset().ToLocalTime().ToString("HH:mm"))
         : "";
-    Console.WriteLine($"{(state == "Paused" ? "PAUSIERT" : "Läuft")}: {Str(s, "customer")} / {Str(s, "magazine")}, Fach {s.GetProperty("position").GetInt32()} von {s.GetProperty("capacity").GetInt32()}, "
-                      + $"{s.GetProperty("scanned").GetInt32()} gesichert, {s.GetProperty("empty").GetInt32()} leer{finish}");
+    Console.WriteLine(F("StatusActiveFmt",
+        state == "Paused" ? S("StatusPaused") : S("StatusRunning"),
+        Str(s, "customer"), Str(s, "magazine"),
+        s.GetProperty("position").GetInt32(), s.GetProperty("capacity").GetInt32(),
+        s.GetProperty("scanned").GetInt32(), s.GetProperty("empty").GetInt32(),
+        finish));
     if (state == "Paused") Console.WriteLine($"  {Str(s, "message")}");
 }
 
@@ -276,14 +273,14 @@ static int Raw(JsonElement e)
 static string Str(JsonElement e, string name) =>
     e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
 
-static string State(string s) => s switch
+string State(string s) => s switch
 {
-    "Open" => "offen",
-    "Running" => "läuft",
-    "Paused" => "pausiert",
-    "Interrupted" => "unterbrochen",
-    "NeedsReview" => "zu kontrollieren",
-    "Done" => "fertig",
+    "Open" => S("StateOpen"),
+    "Running" => S("StateRunning"),
+    "Paused" => S("StatePaused"),
+    "Interrupted" => S("StateInterrupted"),
+    "NeedsReview" => S("StateNeedsReview"),
+    "Done" => S("StateDone"),
     _ => s
 };
 

@@ -1,0 +1,211 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="AppTitle" xml:space="preserve"><value>SlidePilot – Batch-Scanner</value></data>
+  <data name="StatusConnecting" xml:space="preserve"><value>Verbinde…</value></data>
+  <data name="StatusConnectedFmt" xml:space="preserve"><value>● Verbunden: {0}</value></data>
+  <data name="StatusDisconnected" xml:space="preserve"><value>● Nicht verbunden</value></data>
+  <data name="BtnConnect" xml:space="preserve"><value>Verbinden</value></data>
+  <data name="BtnPrev" xml:space="preserve"><value>◀ Zurück</value></data>
+  <data name="TipPrev" xml:space="preserve"><value>Ein Fach zurückfahren</value></data>
+  <data name="BtnNext" xml:space="preserve"><value>Vor ▶</value></data>
+  <data name="TipNext" xml:space="preserve"><value>Ein Fach vorfahren</value></data>
+  <data name="LblSlot" xml:space="preserve"><value>Fach:</value></data>
+  <data name="TipPosSpinner" xml:space="preserve"><value>Zeigt die aktuelle Scanner-Position (0xDD). Per Pfeilen, Mausrad oder Eingabe ändern und „Gehe zu“ (fahren) oder „Setzen“ (nur Zähler) klicken.</value></data>
+  <data name="TipPosStepUp" xml:space="preserve"><value>Fachnummer +1</value></data>
+  <data name="TipPosStepDown" xml:space="preserve"><value>Fachnummer −1</value></data>
+  <data name="BtnGoto" xml:space="preserve"><value>Gehe zu</value></data>
+  <data name="TipGoto" xml:space="preserve"><value>Bewegt das Magazin physisch schrittweise zur angegebenen Fachnummer</value></data>
+  <data name="BtnSetPos" xml:space="preserve"><value>Setzen</value></data>
+  <data name="TipSetPos" xml:space="preserve"><value>Korrigiert nur den internen Zähler im Scanner (0xD1 0x80), ohne das Magazin zu bewegen (DigitDia 6000: 1–100)</value></data>
+  <data name="BtnReload" xml:space="preserve"><value>Neu laden</value></data>
+  <data name="TipReload" xml:space="preserve"><value>Magazin neu einziehen / zurücksetzen</value></data>
+  <data name="BtnCalibrate" xml:space="preserve"><value>Kalibrieren</value></data>
+  <data name="BtnCalibrating" xml:space="preserve"><value>Kalibriere…</value></data>
+  <data name="BtnCalibrationQueued" xml:space="preserve"><value>✓ Kalibrierung vorgemerkt</value></data>
+  <data name="TipCalibrate" xml:space="preserve"><value>Dunkel-/Weißabgleich vor dem nächsten Dia erzwingen</value></data>
+  <data name="BtnSettings" xml:space="preserve"><value>Einstellungen</value></data>
+  <data name="BtnInfo" xml:space="preserve"><value>Info</value></data>
+  <data name="TipInfo" xml:space="preserve"><value>Über SlidePilot (Version, Lizenz, GitHub)</value></data>
+  <data name="AlertActionNeeded" xml:space="preserve"><value>MANUELLER EINGRIFF NÖTIG</value></data>
+  <data name="BtnResumeRetry" xml:space="preserve"><value>Fortsetzen (erneut)</value></data>
+  <data name="BtnResumeSkip" xml:space="preserve"><value>Fach überspringen</value></data>
+  <data name="BtnStop" xml:space="preserve"><value>Stopp</value></data>
+  <data name="PausedAtSlotFmt" xml:space="preserve"><value>Pausiert bei Fach {0}.</value></data>
+  <data name="QuickStartHeader" xml:space="preserve"><value>Neues Magazin starten</value></data>
+  <data name="LblMagName" xml:space="preserve"><value>Magazinname</value></data>
+  <data name="LblCapacity" xml:space="preserve"><value>Fachzahl</value></data>
+  <data name="LblDpi" xml:space="preserve"><value>Auflösung (dpi)</value></data>
+  <data name="LblDust" xml:space="preserve"><value>Staub (IR)</value></data>
+  <data name="DustOff" xml:space="preserve"><value>Aus</value></data>
+  <data name="DustNormal" xml:space="preserve"><value>Normal</value></data>
+  <data name="DustStrong" xml:space="preserve"><value>Stark</value></data>
+  <data name="LblJpegQuality" xml:space="preserve"><value>JPEG %</value></data>
+  <data name="TipJpegQuality" xml:space="preserve"><value>JPEG-Qualität (1–100, Standard: 100)</value></data>
+  <data name="LblSubsampling" xml:space="preserve"><value>Farb-Subsampling (?)</value></data>
+  <data name="Subsampling444" xml:space="preserve"><value>4:4:4 (Maximal)</value></data>
+  <data name="Subsampling420" xml:space="preserve"><value>4:2:0 (wie CyberView X)</value></data>
+  <data name="TipSubsampling" xml:space="preserve"><value>Farb-Subsampling (beide speichern 8-Bit-JPEGs aus 16-Bit-Scans):
+• 4:4:4 (Maximal): Volle Farbauflösung für jeden Pixel – höchste Archivqualität (~35 MB bei 5000 dpi).
+• 4:2:0 (wie CyberView X): Volle Helligkeit, Farbe in 2×2-Blöcken gebündelt – ca. halb so groß (~18–22 MB), optisch nahezu identisch.</value></data>
+  <data name="ChkAutoExposure" xml:space="preserve"><value>Auto Exposure</value></data>
+  <data name="ChkAutoCrop" xml:space="preserve"><value>Auto-Zuschnitt</value></data>
+  <data name="ChkAutoContrast" xml:space="preserve"><value>Auto Kontrast</value></data>
+  <data name="ChkAutoBalance" xml:space="preserve"><value>Auto Balance</value></data>
+  <data name="ChkKeepRaw" xml:space="preserve"><value>Rohdaten (TIFF)</value></data>
+  <data name="BtnStartBatch" xml:space="preserve"><value>▶  Magazin starten</value></data>
+  <data name="HdrMagazines" xml:space="preserve"><value>Magazine</value></data>
+  <data name="BtnFolder" xml:space="preserve"><value>Ordner</value></data>
+  <data name="BtnScanCurrent" xml:space="preserve"><value>Aktuelles Dia in Magazin scannen</value></data>
+  <data name="TipScanCurrentNone" xml:space="preserve"><value>Bitte zuerst oben ein Magazin auswählen.</value></data>
+  <data name="TipScanCurrentFmt" xml:space="preserve"><value>Scannt das aktuell im Scanner stehende Dia (ohne Magazinvorschub) als Fach {0:D3} in „{1}“.</value></data>
+  <data name="BtnContinue" xml:space="preserve"><value>Fortsetzen</value></data>
+  <data name="BtnOpenFolder" xml:space="preserve"><value>Ordner öffnen</value></data>
+  <data name="MagSubtitleFmt" xml:space="preserve"><value>{0}/{1} Dias · {2} leer · {3} dpi</value></data>
+  <data name="TabLiveScan" xml:space="preserve"><value>Live-Scan</value></data>
+  <data name="TabReview" xml:space="preserve"><value>Kontrolle</value></data>
+  <data name="TabLog" xml:space="preserve"><value>Protokoll</value></data>
+  <data name="LiveIdleTitle" xml:space="preserve"><value>Bereit – neues Magazin links starten</value></data>
+  <data name="LiveReadyBig" xml:space="preserve"><value>Bereit</value></data>
+  <data name="LblFinishAt" xml:space="preserve"><value>Fertig um</value></data>
+  <data name="BtnPauseAfterSlide" xml:space="preserve"><value>Pause nach Dia</value></data>
+  <data name="LiveWaiting" xml:space="preserve"><value>Warte auf Start…</value></data>
+  <data name="LiveScannerReady" xml:space="preserve"><value>Scanner bereit.</value></data>
+  <data name="LiveTurnOnScanner" xml:space="preserve"><value>Bitte Scanner einschalten und verbinden.</value></data>
+  <data name="LivePreviewPlaceholder" xml:space="preserve"><value>Hier erscheint das zuletzt gescannte Dia.</value></data>
+  <data name="LivePreviewCaptionFmt" xml:space="preserve"><value>{0} · Fach {1:D3}</value></data>
+  <data name="LiveMagStatusCalibrating" xml:space="preserve"><value>Kalibrierung…</value></data>
+  <data name="LiveMagStatusPaused" xml:space="preserve"><value>PAUSIERT</value></data>
+  <data name="LiveMagStatusRunning" xml:space="preserve"><value>läuft</value></data>
+  <data name="LiveSlotBigFmt" xml:space="preserve"><value>Fach {0}</value></data>
+  <data name="LiveOfCapacityFmt" xml:space="preserve"><value>von {0}</value></data>
+  <data name="LiveCountsFmt" xml:space="preserve"><value>{0} Dias gesichert · {1} leer</value></data>
+  <data name="LiveAvgSecFmt" xml:space="preserve"><value> · Ø {0:0} s/Dia</value></data>
+  <data name="LiveCalibrating" xml:space="preserve"><value>Kalibrierung läuft…</value></data>
+  <data name="LiveSlidePctFmt" xml:space="preserve"><value>Aktuelles Dia: {0:0} %</value></data>
+  <data name="LivePaused" xml:space="preserve"><value>Pausiert</value></data>
+  <data name="LiveRemainingFmt" xml:space="preserve"><value>noch ca. {0} min</value></data>
+  <data name="LiveEstimatePaused" xml:space="preserve"><value>Schätzung läuft nach Fortsetzen weiter</value></data>
+  <data name="LiveMeasuring" xml:space="preserve"><value>Zeitmessung läuft…</value></data>
+  <data name="CalibRunningBanner" xml:space="preserve"><value>⚙ Kalibrierung läuft… (Dunkel-/Weißabgleich vor dem Scan)</value></data>
+  <data name="CalibPendingBannerFmt" xml:space="preserve"><value>ℹ Vor dem nächsten Scan wird zuerst kalibriert ({0}).</value></data>
+  <data name="CalibReasonInitial" xml:space="preserve"><value>Erstkalibrierung</value></data>
+  <data name="CalibReasonManual" xml:space="preserve"><value>Manuell angefordert</value></data>
+  <data name="CalibReasonSettingsChanged" xml:space="preserve"><value>Auflösung/IR geändert</value></data>
+  <data name="CalibReasonAfterPause" xml:space="preserve"><value>Nach langer Pause</value></data>
+  <data name="CalibReasonMagStart" xml:space="preserve"><value>Magazinstart</value></data>
+  <data name="BtnRefresh" xml:space="preserve"><value>Aktualisieren</value></data>
+  <data name="BtnMarkReviewed" xml:space="preserve"><value>Als geprüft markieren</value></data>
+  <data name="BtnUnmarkReviewed" xml:space="preserve"><value>Prüfung aufheben</value></data>
+  <data name="ReviewSelectHint" xml:space="preserve"><value>Magazin links auswählen</value></data>
+  <data name="ReviewHeaderTitleFmt" xml:space="preserve"><value>{0} ({1} dpi, Staub: {2})</value></data>
+  <data name="ReviewHeaderStatsFmt" xml:space="preserve"><value>{0} Dias · {1} leer · {2} Fehler · Status: {3}</value></data>
+  <data name="SlideEmpty" xml:space="preserve"><value>leer</value></data>
+  <data name="SlideFailed" xml:space="preserve"><value>Fehler</value></data>
+  <data name="SlidePending" xml:space="preserve"><value>offen</value></data>
+  <data name="InspectHint" xml:space="preserve"><value>Dia im Raster anklicken</value></data>
+  <data name="InspectInfoFmt" xml:space="preserve"><value>Fach {0:D3} · {1} · Drehung {2}°</value></data>
+  <data name="InspectFlagsFmt" xml:space="preserve"><value> · Hinweise: {0}</value></data>
+  <data name="InspectErrorFmt" xml:space="preserve"><value>
+Fehler: {0}</value></data>
+  <data name="BtnRotLeft" xml:space="preserve"><value>↺ 90° links</value></data>
+  <data name="BtnRotRight" xml:space="preserve"><value>↻ 90° rechts</value></data>
+  <data name="BtnRescan" xml:space="preserve"><value>Nachscannen</value></data>
+  <data name="BtnMarkEmpty" xml:space="preserve"><value>Als leer markieren</value></data>
+  <data name="BtnOpenLogFolder" xml:space="preserve"><value>Protokoll-Ordner öffnen</value></data>
+  <data name="FooterStatusboardPrefix" xml:space="preserve"><value> · Statusboard: </value></data>
+  <data name="FooterNtfyActive" xml:space="preserve"><value> · Handy-Push (ntfy) aktiv</value></data>
+  <data name="FooterTooltipFmt" xml:space="preserve"><value>API: {0} · Statusboard: {1}{2} (Klicken zum Öffnen im Browser)</value></data>
+  <data name="FooterCalRunning" xml:space="preserve"><value>Kalibrierung: läuft…</value></data>
+  <data name="FooterCalTimeNextFmt" xml:space="preserve"><value>Kalibrierung: {0} (nächster Scan: neu)</value></data>
+  <data name="FooterCalTimeFmt" xml:space="preserve"><value>Kalibrierung: {0}</value></data>
+  <data name="FooterCalBeforeNext" xml:space="preserve"><value>Kalibrierung: vor nächstem Scan</value></data>
+  <data name="FooterCalPending" xml:space="preserve"><value>Kalibrierung: ausstehend</value></data>
+  <data name="FooterDataFmt" xml:space="preserve"><value>{0}{1} · RAM: {2} MB · Daten: {3}</value></data>
+  <data name="StateOpen" xml:space="preserve"><value>offen</value></data>
+  <data name="StateRunning" xml:space="preserve"><value>läuft</value></data>
+  <data name="StatePaused" xml:space="preserve"><value>pausiert</value></data>
+  <data name="StateInterrupted" xml:space="preserve"><value>unterbrochen</value></data>
+  <data name="StateNeedsReview" xml:space="preserve"><value>prüfen</value></data>
+  <data name="StateDone" xml:space="preserve"><value>fertig</value></data>
+  <data name="ErrTitle" xml:space="preserve"><value>Fehler</value></data>
+  <data name="ErrStartFailed" xml:space="preserve"><value>Start fehlgeschlagen</value></data>
+  <data name="ErrContinueFailed" xml:space="preserve"><value>Fortsetzen fehlgeschlagen</value></data>
+  <data name="ErrConnectFailed" xml:space="preserve"><value>Verbindung fehlgeschlagen</value></data>
+  <data name="ErrDeviceCmdFailed" xml:space="preserve"><value>Gerätebefehl fehlgeschlagen</value></data>
+  <data name="ErrSingleScanFailed" xml:space="preserve"><value>Einzelscan fehlgeschlagen</value></data>
+  <data name="ErrRotateFailed" xml:space="preserve"><value>Drehen fehlgeschlagen</value></data>
+  <data name="ErrRescanFailed" xml:space="preserve"><value>Nachscannen fehlgeschlagen</value></data>
+  <data name="ErrLinkFailed" xml:space="preserve"><value>Link konnte nicht geöffnet werden</value></data>
+  <data name="ErrNoMagTitle" xml:space="preserve"><value>Kein Magazin gewählt</value></data>
+  <data name="ErrNoMagMsg" xml:space="preserve"><value>Bitte zuerst links ein Magazin auswählen.</value></data>
+  <data name="ErrInvalidSlotTitle" xml:space="preserve"><value>Ungültiges Fach</value></data>
+  <data name="ErrInvalidSlotMin1" xml:space="preserve"><value>Bitte eine Fachnummer ≥ 1 eingeben.</value></data>
+  <data name="ErrInvalidSlotRange" xml:space="preserve"><value>Bitte eine Fachnummer zwischen 1 und 200 eingeben (DigitDia 6000: 1–100).</value></data>
+  <data name="ErrCapacityRange" xml:space="preserve"><value>Fachzahl muss zwischen 1 und 200 liegen.</value></data>
+  <data name="ErrJpegQualityRange" xml:space="preserve"><value>JPEG-Qualität muss zwischen 1 und 100 liegen.</value></data>
+  <data name="ConfirmOverwriteTitle" xml:space="preserve"><value>Fach überschreiben?</value></data>
+  <data name="ConfirmOverwriteMsgFmt" xml:space="preserve"><value>Fach {0:D3} in „{1}“ wurde bereits gescannt.
+
+Aktuelles Dia im Scanner trotzdem als Fach {0:D3} speichern und überschreiben?</value></data>
+  <data name="ConfirmExitTitle" xml:space="preserve"><value>SlidePilot beenden</value></data>
+  <data name="ConfirmExitMsg" xml:space="preserve"><value>Es läuft oder pausiert gerade ein Magazin.
+
+Wirklich beenden? (Bereits gescannte Dias bleiben gespeichert und können später fortgesetzt werden.)</value></data>
+  <data name="TrayOpen" xml:space="preserve"><value>SlidePilot öffnen</value></data>
+  <data name="TrayExit" xml:space="preserve"><value>Beenden</value></data>
+  <data name="TrayReady" xml:space="preserve"><value>SlidePilot – bereit</value></data>
+  <data name="TrayReadyDevFmt" xml:space="preserve"><value>SlidePilot – bereit ({0})</value></data>
+  <data name="TrayScanFmt" xml:space="preserve"><value>SlidePilot – {0}: Fach {1}/{2}</value></data>
+  <data name="TrayPausedFmt" xml:space="preserve"><value>SlidePilot PAUSIERT – Fach {0}/{1}</value></data>
+  <data name="NotifyMagDoneFmt" xml:space="preserve"><value>Magazin fertig: {0}</value></data>
+  <data name="NotifyReminderFmt" xml:space="preserve"><value>Eingriff nötig ({0})</value></data>
+  <data name="NotifyPausedFmt" xml:space="preserve"><value>Scan pausiert – Eingriff nötig ({0})</value></data>
+  <data name="NotifyError" xml:space="preserve"><value>SlidePilot Fehler</value></data>
+  <data name="SettingsTitle" xml:space="preserve"><value>SlidePilot – Einstellungen</value></data>
+  <data name="SettingsHdrAlerts" xml:space="preserve"><value>Alarme &amp; Benachrichtigungen (Downtime minimieren)</value></data>
+  <data name="SettingsNtfyLabel" xml:space="preserve"><value>ntfy.sh Topic-URL (Handy-Push ohne Account, z. B. https://ntfy.sh/slidepilot-geheim)</value></data>
+  <data name="SettingsWebhookLabel" xml:space="preserve"><value>Allgemeiner Webhook (JSON POST, z. B. Home Assistant)</value></data>
+  <data name="SettingsReminderLabel" xml:space="preserve"><value>Erinnerung bei unbeantwortetem Stau (Minuten)</value></data>
+  <data name="SettingsDesktopAlerts" xml:space="preserve"><value>Windows-Benachrichtigung</value></data>
+  <data name="SettingsDesktopSound" xml:space="preserve"><value>Alarmton am PC</value></data>
+  <data name="SettingsTestAlertBtn" xml:space="preserve"><value>Test-Alarm senden</value></data>
+  <data name="SettingsTestAlertSending" xml:space="preserve"><value>Sende Test-Alarm…</value></data>
+  <data name="SettingsTestAlertSent" xml:space="preserve"><value>Gesendet.</value></data>
+  <data name="SettingsTestAlertMsg" xml:space="preserve"><value>Test-Alarm von SlidePilot – Benachrichtigung funktioniert.</value></data>
+  <data name="SettingsHdrScanner" xml:space="preserve"><value>Scanner &amp; Ablauf</value></data>
+  <data name="SettingsVerifyPos" xml:space="preserve"><value>Fachposition nach jedem Schritt prüfen (bei Abweichung pausieren)</value></data>
+  <data name="SettingsRecalLabel" xml:space="preserve"><value>Neu kalibrieren nach Pause ab (Minuten)</value></data>
+  <data name="SettingsConsecEmptyLabel" xml:space="preserve"><value>Nach N leeren Fächern in Folge stoppen (0 = aus)</value></data>
+  <data name="SettingsJpegQualityLabel" xml:space="preserve"><value>Standard-JPEG-Qualität (1–100, Standard: 100)</value></data>
+  <data name="SettingsSubsamplingLabel" xml:space="preserve"><value>Standard-Farb-Subsampling (?)</value></data>
+  <data name="SettingsMinFreeGbLabel" xml:space="preserve"><value>Mindestens freier Speicherplatz (GB)</value></data>
+  <data name="SettingsHdrStorage" xml:space="preserve"><value>Speicher, Sprache &amp; Netzwerk (Änderung ab Neustart)</value></data>
+  <data name="SettingsLanguageLabel" xml:space="preserve"><value>Sprache / Language</value></data>
+  <data name="SettingsLangSystem" xml:space="preserve"><value>System (automatisch)</value></data>
+  <data name="SettingsDataRootLabel" xml:space="preserve"><value>Datenordner</value></data>
+  <data name="SettingsBrowse" xml:space="preserve"><value>Durchsuchen…</value></data>
+  <data name="SettingsBrowseDesc" xml:space="preserve"><value>Datenordner für SlidePilot wählen</value></data>
+  <data name="SettingsBatchGroupLabel" xml:space="preserve"><value>Standard-Stapelordner</value></data>
+  <data name="SettingsPortLabel" xml:space="preserve"><value>HTTP-Port (für CLI, MCP &amp; Statusboard)</value></data>
+  <data name="SettingsLanBox" xml:space="preserve"><value>Statusboard (/status) im lokalen Netzwerk freigeben</value></data>
+  <data name="SettingsSimBox" xml:space="preserve"><value>Simulator statt echtem Scanner verwenden (ab Neustart)</value></data>
+  <data name="BtnCancel" xml:space="preserve"><value>Abbrechen</value></data>
+  <data name="BtnSave" xml:space="preserve"><value>Speichern</value></data>
+  <data name="SettingsRestartHintTitle" xml:space="preserve"><value>Neustart erforderlich</value></data>
+  <data name="SettingsRestartHintMsg" xml:space="preserve"><value>Spracheinstellung gespeichert. Bitte SlidePilot neu starten, damit die neue Sprache aktiv wird.</value></data>
+  <data name="AboutTitle" xml:space="preserve"><value>Über SlidePilot</value></data>
+  <data name="AboutVersionFmt" xml:space="preserve"><value>Version {0}</value></data>
+  <data name="AboutTagline" xml:space="preserve"><value>Open-Source Batch-Diascanner für Reflecta DigitDia &amp; PIE USB-Scanner</value></data>
+  <data name="AboutCopyrightLabel" xml:space="preserve"><value>Copyright: </value></data>
+  <data name="AboutLicenseLabel" xml:space="preserve"><value>Lizenz: </value></data>
+  <data name="AboutIssuesLabel" xml:space="preserve"><value>Fehler &amp; Scanner-Support: </value></data>
+  <data name="AboutStatusboardLabel" xml:space="preserve"><value>Statusboard: </value></data>
+  <data name="AboutEnvInfoFmt" xml:space="preserve"><value>Laufzeit: {0}
+Scanner: {1}
+Datenordner: {2}</value></data>
+  <data name="BtnClose" xml:space="preserve"><value>Schließen</value></data>
+</root>

@@ -182,7 +182,7 @@ public partial class MainWindow : Window
         bool paused = s.State == EngineState.Paused;
 
         // Device pill & buttons
-        DeviceStatusText.Text = s.DeviceConnected ? $"● Verbunden: {s.DeviceName}" : "● Nicht verbunden";
+        DeviceStatusText.Text = s.DeviceConnected ? Loc.Fmt("StatusConnectedFmt", s.DeviceName) : Loc.Get("StatusDisconnected");
         DevicePill.Background = new SolidColorBrush(s.DeviceConnected
             ? (paused ? System.Windows.Media.Color.FromRgb(180, 110, 15) : System.Windows.Media.Color.FromRgb(28, 128, 72))
             : System.Windows.Media.Color.FromRgb(75, 85, 99));
@@ -210,25 +210,25 @@ public partial class MainWindow : Window
         string? pendingCal = ResolvePendingCalibrationReason(s);
         if (s.IsCalibrating)
         {
-            BtnCalibrate.Content = "Kalibriere…";
+            BtnCalibrate.Content = Loc.Get("BtnCalibrating");
             BtnCalibrate.IsEnabled = false;
             CalibBanner.Visibility = Visibility.Visible;
             CalibBanner.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(27, 58, 92));
             CalibBanner.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(59, 130, 246));
-            CalibBannerText.Text = "⚙ Kalibrierung läuft… (Dunkel-/Weißabgleich vor dem Scan)";
+            CalibBannerText.Text = Loc.Get("CalibRunningBanner");
         }
         else if (pendingCal is not null)
         {
-            BtnCalibrate.Content = pendingCal == "Manuell angefordert" ? "✓ Kalibrierung vorgemerkt" : "Kalibrieren";
+            BtnCalibrate.Content = pendingCal == "Manuell angefordert" ? Loc.Get("BtnCalibrationQueued") : Loc.Get("BtnCalibrate");
             BtnCalibrate.IsEnabled = true;
             CalibBanner.Visibility = Visibility.Visible;
             CalibBanner.Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(56, 44, 16));
             CalibBanner.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(180, 130, 30));
-            CalibBannerText.Text = $"ℹ Vor dem nächsten Scan wird zuerst kalibriert ({pendingCal}).";
+            CalibBannerText.Text = Loc.Fmt("CalibPendingBannerFmt", Loc.CalibrationReason(pendingCal));
         }
         else
         {
-            BtnCalibrate.Content = "Kalibrieren";
+            BtnCalibrate.Content = Loc.Get("BtnCalibrate");
             BtnCalibrate.IsEnabled = true;
             CalibBanner.Visibility = Visibility.Collapsed;
         }
@@ -237,7 +237,7 @@ public partial class MainWindow : Window
         if (paused)
         {
             AlertBanner.Visibility = Visibility.Visible;
-            AlertBannerText.Text = string.IsNullOrWhiteSpace(s.Message) ? $"Pausiert bei Fach {s.Position}." : s.Message;
+            AlertBannerText.Text = string.IsNullOrWhiteSpace(s.Message) ? Loc.Fmt("PausedAtSlotFmt", s.Position) : s.Message;
         }
         else
         {
@@ -248,37 +248,42 @@ public partial class MainWindow : Window
         LiveProgressBar.IsIndeterminate = s.IsCalibrating;
         if (s.State != EngineState.Idle)
         {
-            LiveMagTitle.Text = $"{s.MagazineName} ({(s.IsCalibrating ? "Kalibrierung…" : paused ? "PAUSIERT" : "läuft")})";
-            LivePosBig.Text = $"Fach {s.Position}";
-            LiveCapBig.Text = $"von {s.Capacity}";
+            string runStatus = s.IsCalibrating ? Loc.Get("LiveMagStatusCalibrating")
+                : paused ? Loc.Get("LiveMagStatusPaused")
+                : Loc.Get("LiveMagStatusRunning");
+            LiveMagTitle.Text = $"{s.MagazineName} ({runStatus})";
+            LivePosBig.Text = Loc.Fmt("LiveSlotBigFmt", s.Position);
+            LiveCapBig.Text = Loc.Fmt("LiveOfCapacityFmt", s.Capacity);
             int handled = s.Scanned + s.Empty;
             double pct = s.Capacity > 0 ? Math.Clamp(100.0 * (handled + s.SlideProgress) / s.Capacity, 0, 100) : 0;
             LiveProgressBar.Value = pct;
-            LiveCountsText.Text = $"{s.Scanned} Dias gesichert · {s.Empty} leer"
-                + (s.SecondsPerSlide is { } sp ? $" · Ø {sp:0} s/Dia" : "");
-            LiveSlideProgressText.Text = s.IsCalibrating ? "Kalibrierung läuft…" : busy ? $"Aktuelles Dia: {s.SlideProgress * 100:0} %" : "Pausiert";
+            LiveCountsText.Text = Loc.Fmt("LiveCountsFmt", s.Scanned, s.Empty)
+                + (s.SecondsPerSlide is { } sp ? Loc.Fmt("LiveAvgSecFmt", sp) : "");
+            LiveSlideProgressText.Text = s.IsCalibrating ? Loc.Get("LiveCalibrating")
+                : busy ? Loc.Fmt("LiveSlidePctFmt", s.SlideProgress * 100)
+                : Loc.Get("LivePaused");
 
             if (s.FinishAt is { } fin)
             {
                 LiveFinishBig.Text = fin.ToLocalTime().ToString("HH:mm");
                 int mins = (int)Math.Ceiling(Math.Max(0, (fin - DateTimeOffset.Now).TotalMinutes));
-                LiveRemainingText.Text = $"noch ca. {mins} min";
+                LiveRemainingText.Text = Loc.Fmt("LiveRemainingFmt", mins);
             }
             else
             {
                 LiveFinishBig.Text = "–";
-                LiveRemainingText.Text = paused ? "Schätzung läuft nach Fortsetzen weiter" : "Zeitmessung läuft…";
+                LiveRemainingText.Text = paused ? Loc.Get("LiveEstimatePaused") : Loc.Get("LiveMeasuring");
             }
         }
         else
         {
-            LiveMagTitle.Text = string.IsNullOrWhiteSpace(s.Message) ? "Bereit – neues Magazin links starten" : s.Message;
-            LivePosBig.Text = "Bereit";
+            LiveMagTitle.Text = string.IsNullOrWhiteSpace(s.Message) ? Loc.Get("LiveIdleTitle") : s.Message;
+            LivePosBig.Text = Loc.Get("LiveReadyBig");
             LiveCapBig.Text = "";
             LiveFinishBig.Text = "–";
             LiveRemainingText.Text = "";
             LiveProgressBar.Value = 0;
-            LiveCountsText.Text = s.DeviceConnected ? "Scanner bereit." : "Bitte Scanner einschalten und verbinden.";
+            LiveCountsText.Text = s.DeviceConnected ? Loc.Get("LiveScannerReady") : Loc.Get("LiveTurnOnScanner");
             LiveSlideProgressText.Text = "";
         }
 
@@ -299,7 +304,7 @@ public partial class MainWindow : Window
                 {
                     LivePreviewImage.Source = bmp;
                     LivePreviewPlaceholder.Visibility = Visibility.Collapsed;
-                    LivePreviewCaption.Text = $"{mag.Name} · Fach {s.LastScannedPosition.Value:D3}";
+                    LivePreviewCaption.Text = Loc.Fmt("LivePreviewCaptionFmt", mag.Name, s.LastScannedPosition.Value);
                     LivePreviewCaptionBorder.Visibility = Visibility.Visible;
                 }
                 RefreshFilmstrip(order, mag);
@@ -333,7 +338,7 @@ public partial class MainWindow : Window
             .SelectMany(o => o.Magazines.OrderByDescending(m => m.Number).Select(m => new MagazineListItem(
                 o.Id, m.Number,
                 m.Name,
-                $"{m.ScannedCount}/{m.EffectiveCount} Dias · {m.EmptyCount} leer · {o.Settings.Dpi} dpi",
+                Loc.Fmt("MagSubtitleFmt", m.ScannedCount, m.EffectiveCount, m.EmptyCount, o.Settings.Dpi),
                 FormatState(m.State),
                 StateBrush(m.State),
                 m.State is MagazineState.Open or MagazineState.Interrupted or MagazineState.Paused)))
@@ -361,10 +366,16 @@ public partial class MainWindow : Window
         var mag = order?.Magazine(_selectedMagNumber.Value);
         if (order is null || mag is null) return;
 
-        ReviewHeaderTitle.Text = $"{mag.Name} ({order.Settings.Dpi} dpi, Staub: {order.Settings.Dust})";
-        ReviewHeaderStats.Text = $"{mag.ScannedCount} Dias · {mag.EmptyCount} leer · {mag.FailedCount} Fehler · Status: {FormatState(mag.State)}";
+        string dustLabel = order.Settings.Dust switch
+        {
+            DustLevel.Off => Loc.Get("DustOff"),
+            DustLevel.Strong => Loc.Get("DustStrong"),
+            _ => Loc.Get("DustNormal")
+        };
+        ReviewHeaderTitle.Text = Loc.Fmt("ReviewHeaderTitleFmt", mag.Name, order.Settings.Dpi, dustLabel);
+        ReviewHeaderStats.Text = Loc.Fmt("ReviewHeaderStatsFmt", mag.ScannedCount, mag.EmptyCount, mag.FailedCount, FormatState(mag.State));
         BtnMarkReviewed.IsEnabled = mag.State is MagazineState.NeedsReview or MagazineState.Done;
-        BtnMarkReviewed.Content = mag.State == MagazineState.Done ? "Prüfung aufheben" : "Als geprüft markieren";
+        BtnMarkReviewed.Content = mag.State == MagazineState.Done ? Loc.Get("BtnUnmarkReviewed") : Loc.Get("BtnMarkReviewed");
 
         var tiles = new List<SlideTileItem>(mag.EffectiveCount);
         for (int p = 1; p <= mag.EffectiveCount; p++)
@@ -375,9 +386,9 @@ public partial class MainWindow : Window
                 : null;
             string center = rec.State switch
             {
-                SlideState.Empty => "leer",
-                SlideState.Failed => "Fehler",
-                SlideState.Pending => "offen",
+                SlideState.Empty => Loc.Get("SlideEmpty"),
+                SlideState.Failed => Loc.Get("SlideFailed"),
+                SlideState.Pending => Loc.Get("SlidePending"),
                 _ => ""
             };
             string flag = rec.Flags.Count > 0 ? "⚠" : "";
@@ -411,7 +422,7 @@ public partial class MainWindow : Window
         var s = _settingsStore.Current;
         var st = status ?? _engine.GetStatus();
         string statusUrl = GetStatusboardUrl();
-        string alertHint = !string.IsNullOrWhiteSpace(s.Engine.NtfyUrl) ? " · Handy-Push (ntfy) aktiv" : "";
+        string alertHint = !string.IsNullOrWhiteSpace(s.Engine.NtfyUrl) ? Loc.Get("FooterNtfyActive") : "";
         FooterApiRun.Text = $"API: {_runInfo.Url}";
         if (FooterStatusUrlRun.Text != statusUrl)
         {
@@ -419,15 +430,15 @@ public partial class MainWindow : Window
             FooterStatusLink.NavigateUri = new Uri(statusUrl);
         }
         FooterAlertRun.Text = alertHint;
-        FooterLeftText.ToolTip = $"API: {_runInfo.Url} · Statusboard: {statusUrl}{alertHint} (Klicken zum Öffnen im Browser)";
+        FooterLeftText.ToolTip = Loc.Fmt("FooterTooltipFmt", _runInfo.Url, statusUrl, alertHint);
         string? pendingCal = ResolvePendingCalibrationReason(st);
         string calText = st.IsCalibrating
-            ? "Kalibrierung: läuft…"
+            ? Loc.Get("FooterCalRunning")
             : st.LastCalibratedAt is { } cal
-                ? (pendingCal is not null ? $"Kalibrierung: {cal.ToLocalTime():HH:mm} (nächster Scan: neu)" : $"Kalibrierung: {cal.ToLocalTime():HH:mm}")
-                : (pendingCal is not null ? "Kalibrierung: vor nächstem Scan" : "Kalibrierung: ausstehend");
+                ? (pendingCal is not null ? Loc.Fmt("FooterCalTimeNextFmt", cal.ToLocalTime().ToString("HH:mm")) : Loc.Fmt("FooterCalTimeFmt", cal.ToLocalTime().ToString("HH:mm")))
+                : (pendingCal is not null ? Loc.Get("FooterCalBeforeNext") : Loc.Get("FooterCalPending"));
         long mb = Process.GetCurrentProcess().WorkingSet64 / (1024 * 1024);
-        FooterRightText.Text = $"{(_runInfo.Simulator ? "SIMULATOR · " : "")}{calText} · RAM: {mb} MB · Daten: {_runInfo.DataRoot}";
+        FooterRightText.Text = Loc.Fmt("FooterDataFmt", _runInfo.Simulator ? "SIMULATOR · " : "", calText, mb, _runInfo.DataRoot);
     }
 
     private string? ResolvePendingCalibrationReason(EngineStatus s)
@@ -459,7 +470,7 @@ public partial class MainWindow : Window
         try
         {
             if (!int.TryParse(CapacityBox.Text, out int cap) || cap is < 1 or > 200)
-                throw new ArgumentException("Fachzahl muss zwischen 1 und 200 liegen.");
+                throw new ArgumentException(Loc.Get("ErrCapacityRange"));
 
             var scanSettings = ReadQuickStartSettings();
             _settingsStore.Current.Defaults = scanSettings.Clone();
@@ -485,7 +496,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            ShowError("Start fehlgeschlagen", ex.Message);
+            ShowError(Loc.Get("ErrStartFailed"), ex.Message);
         }
     }
 
@@ -493,7 +504,7 @@ public partial class MainWindow : Window
     {
         if (_selectedOrderId is null || _selectedMagNumber is null)
         {
-            ShowError("Kein Magazin gewählt", "Bitte zuerst links ein Magazin auswählen.");
+            ShowError(Loc.Get("ErrNoMagTitle"), Loc.Get("ErrNoMagMsg"));
             return;
         }
         var order = _store.Find(_selectedOrderId);
@@ -505,8 +516,8 @@ public partial class MainWindow : Window
         if (mag.Slide(targetPos).State == SlideState.Scanned)
         {
             var answer = System.Windows.MessageBox.Show(
-                $"Fach {targetPos:D3} in „{mag.Name}“ wurde bereits gescannt.\n\nAktuelles Dia im Scanner trotzdem als Fach {targetPos:D3} speichern und überschreiben?",
-                "Fach überschreiben?",
+                Loc.Fmt("ConfirmOverwriteMsgFmt", targetPos, mag.Name),
+                Loc.Get("ConfirmOverwriteTitle"),
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question);
             if (answer != MessageBoxResult.Yes) return;
@@ -523,7 +534,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            ShowError("Einzelscan fehlgeschlagen", ex.Message);
+            ShowError(Loc.Get("ErrSingleScanFailed"), ex.Message);
         }
     }
 
@@ -531,13 +542,13 @@ public partial class MainWindow : Window
     {
         if (_selectedOrderId is null || _selectedMagNumber is null)
         {
-            BtnScanCurrent.ToolTip = "Bitte zuerst oben ein Magazin auswählen.";
+            BtnScanCurrent.ToolTip = Loc.Get("TipScanCurrentNone");
             return;
         }
         var mag = _store.Find(_selectedOrderId)?.Magazine(_selectedMagNumber.Value);
         if (mag is null) return;
         int targetPos = ResolveSingleScanSlot(mag, s.ScannerPosition);
-        BtnScanCurrent.ToolTip = $"Scannt das aktuell im Scanner stehende Dia (ohne Magazinvorschub) als Fach {targetPos:D3} in „{mag.Name}“.";
+        BtnScanCurrent.ToolTip = Loc.Fmt("TipScanCurrentFmt", targetPos, mag.Name);
     }
 
     private static int ResolveSingleScanSlot(Magazine mag, int? scannerPos)
@@ -563,7 +574,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            ShowError("Fortsetzen fehlgeschlagen", ex.Message);
+            ShowError(Loc.Get("ErrContinueFailed"), ex.Message);
         }
     }
 
@@ -577,7 +588,7 @@ public partial class MainWindow : Window
         BtnConnect.IsEnabled = false;
         try
         {
-            if (await _engine.ConnectAsync() is { } err) ShowError("Verbindung fehlgeschlagen", err);
+            if (await _engine.ConnectAsync() is { } err) ShowError(Loc.Get("ErrConnectFailed"), err);
         }
         finally
         {
@@ -615,7 +626,7 @@ public partial class MainWindow : Window
 
     private async void OnGotoSlide(object sender, RoutedEventArgs e)
     {
-        if (!int.TryParse(GotoPosBox.Text, out int pos) || pos < 1) { ShowError("Ungültiges Fach", "Bitte eine Fachnummer ≥ 1 eingeben."); return; }
+        if (!int.TryParse(GotoPosBox.Text, out int pos) || pos < 1) { ShowError(Loc.Get("ErrInvalidSlotTitle"), Loc.Get("ErrInvalidSlotMin1")); return; }
         _lastSyncedPos = null;
         await RunDeviceCommand((d, ct) => d.GoToSlideAsync(pos, ct));
     }
@@ -624,7 +635,7 @@ public partial class MainWindow : Window
     {
         if (!int.TryParse(GotoPosBox.Text, out int pos) || pos is < 1 or > 200)
         {
-            ShowError("Ungültiges Fach", "Bitte eine Fachnummer zwischen 1 und 200 eingeben (DigitDia 6000: 1–100).");
+            ShowError(Loc.Get("ErrInvalidSlotTitle"), Loc.Get("ErrInvalidSlotRange"));
             return;
         }
         _lastSyncedPos = null;
@@ -634,7 +645,7 @@ public partial class MainWindow : Window
     private void OnCalibrate(object sender, RoutedEventArgs e)
     {
         _engine.RequestCalibration();
-        _log.Add("Kalibrierung für das nächste Dia vorgemerkt.");
+        _log.Add("Calibration queued for next slide.");
         if (MainTabs.SelectedIndex == 2) RefreshLog();
     }
 
@@ -646,7 +657,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            ShowError("Gerätebefehl fehlgeschlagen", ex.Message);
+            ShowError(Loc.Get("ErrDeviceCmdFailed"), ex.Message);
         }
     }
 
@@ -674,9 +685,16 @@ public partial class MainWindow : Window
         InspectPreviewImage.Source = rec.State == SlideState.Scanned
             ? LoadBitmapSafe(_store.PreviewPath(order, mag, tile.Position), decodeWidth: 600)
             : null;
-        string flags = rec.Flags.Count > 0 ? $" · Hinweise: {string.Join(", ", rec.Flags)}" : "";
-        string err = !string.IsNullOrWhiteSpace(rec.Error) ? $"\nFehler: {rec.Error}" : "";
-        InspectInfoText.Text = $"Fach {tile.Position:D3} · {rec.State} · Drehung {rec.Rotation}°{flags}{err}";
+        string flags = rec.Flags.Count > 0 ? Loc.Fmt("InspectFlagsFmt", string.Join(", ", rec.Flags)) : "";
+        string err = !string.IsNullOrWhiteSpace(rec.Error) ? Loc.Fmt("InspectErrorFmt", rec.Error) : "";
+        string slideState = rec.State switch
+        {
+            SlideState.Empty => Loc.Get("SlideEmpty"),
+            SlideState.Failed => Loc.Get("SlideFailed"),
+            SlideState.Pending => Loc.Get("SlidePending"),
+            _ => rec.State.ToString()
+        };
+        InspectInfoText.Text = Loc.Fmt("InspectInfoFmt", tile.Position, slideState, rec.Rotation) + flags + err;
 
         bool idle = _engine.GetStatus().State == EngineState.Idle;
         bool hasImage = rec.State == SlideState.Scanned && rec.HasRaw;
@@ -699,7 +717,7 @@ public partial class MainWindow : Window
             await _engine.RedevelopAsync(_selectedOrderId, _selectedMagNumber.Value, _selectedSlidePos.Value, rec.Rotation + delta);
             RefreshReviewGrid();
         }
-        catch (Exception ex) { ShowError("Drehen fehlgeschlagen", ex.Message); }
+        catch (Exception ex) { ShowError(Loc.Get("ErrRotateFailed"), ex.Message); }
     }
 
     private async void OnRescanSlide(object sender, RoutedEventArgs e)
@@ -710,7 +728,7 @@ public partial class MainWindow : Window
             await _engine.RescanAsync(_selectedOrderId, _selectedMagNumber.Value, _selectedSlidePos.Value, keepIfEmpty: false);
             RefreshReviewGrid();
         }
-        catch (Exception ex) { ShowError("Nachscannen fehlgeschlagen", ex.Message); }
+        catch (Exception ex) { ShowError(Loc.Get("ErrRescanFailed"), ex.Message); }
     }
 
     private void OnMarkEmptySlide(object sender, RoutedEventArgs e)
@@ -765,7 +783,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            ShowError("Link konnte nicht geöffnet werden", ex.Message);
+            ShowError(Loc.Get("ErrLinkFailed"), ex.Message);
         }
         e.Handled = true;
     }
@@ -789,7 +807,7 @@ public partial class MainWindow : Window
         var dust = Enum.Parse<DustLevel>(((ComboBoxItem)DustCombo.SelectedItem).Tag.ToString()!);
         var subsampling = Enum.Parse<JpegSubsampling>(((ComboBoxItem)SubsamplingCombo.SelectedItem).Tag.ToString()!);
         if (!int.TryParse(JpegQualityBox.Text, out int q) || q is < 1 or > 100)
-            throw new ArgumentException("JPEG-Qualität muss zwischen 1 und 100 liegen.");
+            throw new ArgumentException(Loc.Get("ErrJpegQualityRange"));
         return new ScanSettings
         {
             Dpi = dpi,
@@ -846,7 +864,7 @@ public partial class MainWindow : Window
     private static void SafeRun(Action action)
     {
         try { action(); }
-        catch (Exception ex) { ShowError("Fehler", ex.Message); }
+        catch (Exception ex) { ShowError(Loc.Get("ErrTitle"), ex.Message); }
     }
 
     private static void ShowError(string title, string message) =>
@@ -854,12 +872,12 @@ public partial class MainWindow : Window
 
     private static string FormatState(MagazineState state) => state switch
     {
-        MagazineState.Open => "offen",
-        MagazineState.Running => "läuft",
-        MagazineState.Paused => "pausiert",
-        MagazineState.Interrupted => "unterbrochen",
-        MagazineState.NeedsReview => "prüfen",
-        MagazineState.Done => "fertig",
+        MagazineState.Open => Loc.Get("StateOpen"),
+        MagazineState.Running => Loc.Get("StateRunning"),
+        MagazineState.Paused => Loc.Get("StatePaused"),
+        MagazineState.Interrupted => Loc.Get("StateInterrupted"),
+        MagazineState.NeedsReview => Loc.Get("StateNeedsReview"),
+        MagazineState.Done => Loc.Get("StateDone"),
         _ => state.ToString()
     };
 

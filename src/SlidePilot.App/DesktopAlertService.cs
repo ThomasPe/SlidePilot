@@ -32,14 +32,14 @@ public sealed partial class DesktopAlertService : INotifier, IDisposable
         _iconAlert = CreateTrayIcon(badge: Color.FromArgb(245, 158, 11));
 
         var menu = new WinForms.ContextMenuStrip();
-        menu.Items.Add("SlidePilot öffnen", null, (_, _) => onOpenWindow());
+        menu.Items.Add(Loc.Get("TrayOpen"), null, (_, _) => onOpenWindow());
         menu.Items.Add(new WinForms.ToolStripSeparator());
-        menu.Items.Add("Beenden", null, (_, _) => onExit());
+        menu.Items.Add(Loc.Get("TrayExit"), null, (_, _) => onExit());
 
         _tray = new WinForms.NotifyIcon
         {
             Icon = _iconIdle,
-            Text = "SlidePilot – bereit",
+            Text = Loc.Get("TrayReady"),
             Visible = true,
             ContextMenuStrip = menu
         };
@@ -64,10 +64,10 @@ public sealed partial class DesktopAlertService : INotifier, IDisposable
 
         string tip = status.State switch
         {
-            EngineState.Scanning => $"SlidePilot – {status.MagazineName}: Fach {status.Position}/{status.Capacity}"
+            EngineState.Scanning => Loc.Fmt("TrayScanFmt", status.MagazineName ?? "", status.Position, status.Capacity)
                 + (status.FinishAt is { } f ? $" (~{f.ToLocalTime():HH:mm})" : ""),
-            EngineState.Paused => $"SlidePilot PAUSIERT – Fach {status.Position}/{status.Capacity}",
-            _ => $"SlidePilot – bereit ({status.DeviceName})"
+            EngineState.Paused => Loc.Fmt("TrayPausedFmt", status.Position, status.Capacity),
+            _ => Loc.Fmt("TrayReadyDevFmt", status.DeviceName)
         };
         // NotifyIcon.Text limit is 63 chars on Windows.
         _tray.Text = tip.Length > 63 ? tip[..63] : tip;
@@ -78,10 +78,10 @@ public sealed partial class DesktopAlertService : INotifier, IDisposable
         bool urgent = notification.Event is "pausiert" or "pausiert_erinnerung" or "fehler";
         string title = notification.Event switch
         {
-            "magazin_fertig" => $"Magazin fertig: {notification.Magazine ?? "SlidePilot"}",
-            "pausiert_erinnerung" => $"Eingriff nötig ({notification.Magazine ?? "SlidePilot"})",
-            "pausiert" => $"Scan pausiert – Eingriff nötig ({notification.Magazine ?? "SlidePilot"})",
-            _ => $"SlidePilot Fehler"
+            "magazin_fertig" => Loc.Fmt("NotifyMagDoneFmt", notification.Magazine ?? "SlidePilot"),
+            "pausiert_erinnerung" => Loc.Fmt("NotifyReminderFmt", notification.Magazine ?? "SlidePilot"),
+            "pausiert" => Loc.Fmt("NotifyPausedFmt", notification.Magazine ?? "SlidePilot"),
+            _ => Loc.Get("NotifyError")
         };
 
         if (_options.DesktopAlerts)

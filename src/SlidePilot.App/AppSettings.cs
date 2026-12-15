@@ -24,6 +24,9 @@ public sealed class AppSettings
     public int SimulatorCapacity { get; set; } = 50;
     public double SimulatorSecondsPerSlide { get; set; } = 1.5;
 
+    /// <summary>UI language override: "system" (OS default), "en", or "de". Change needs a restart.</summary>
+    public string Language { get; set; } = "system";
+
     /// <summary>Default magazine capacity for quick-start scans.</summary>
     public int DefaultCapacity { get; set; } = 50;
 

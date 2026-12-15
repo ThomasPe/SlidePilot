@@ -1,9 +1,10 @@
 <Window x:Class="SlidePilot.App.SettingsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="SlidePilot – Einstellungen"
+        xmlns:local="clr-namespace:SlidePilot.App"
+        Title="{local:Loc SettingsTitle}"
         Icon="pack://application:,,,/Assets/SlidePilot.ico"
-        Width="600" Height="640"
+        Width="610" Height="680"
         WindowStartupLocation="CenterOwner"
         ResizeMode="CanResizeWithGrip">
     <Grid Margin="16">
@@ -14,13 +15,13 @@
 
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel Margin="0,0,8,0">
-                <TextBlock Text="Alarme &amp; Benachrichtigungen (Downtime minimieren)" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8" />
+                <TextBlock Text="{local:Loc SettingsHdrAlerts}" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8" />
                 <Border Style="{StaticResource CardBorder}" Margin="0,0,0,14">
                     <StackPanel>
-                        <TextBlock Text="ntfy.sh Topic-URL (Handy-Push ohne Account, z. B. https://ntfy.sh/slidepilot-geheim)" Margin="0,0,0,4" />
+                        <TextBlock Text="{local:Loc SettingsNtfyLabel}" Margin="0,0,0,4" />
                         <TextBox x:Name="NtfyBox" Margin="0,0,0,10" />
 
-                        <TextBlock Text="Allgemeiner Webhook (JSON POST, z. B. Home Assistant)" Margin="0,0,0,4" />
+                        <TextBlock Text="{local:Loc SettingsWebhookLabel}" Margin="0,0,0,4" />
                         <TextBox x:Name="WebhookBox" Margin="0,0,0,10" />
 
                         <Grid Margin="0,0,0,10">
@@ -28,33 +29,33 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="140" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="Erinnerung bei unbeantwortetem Stau (Minuten)" VerticalAlignment="Center" />
+                            <TextBlock Text="{local:Loc SettingsReminderLabel}" VerticalAlignment="Center" />
                             <TextBox x:Name="ReminderBox" Grid.Column="1" />
                         </Grid>
 
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                            <CheckBox x:Name="DesktopAlertsBox" Content="Windows-Benachrichtigung" Margin="0,0,18,0" />
-                            <CheckBox x:Name="DesktopSoundBox" Content="Alarmton am PC" />
+                            <CheckBox x:Name="DesktopAlertsBox" Content="{local:Loc SettingsDesktopAlerts}" Margin="0,0,18,0" />
+                            <CheckBox x:Name="DesktopSoundBox" Content="{local:Loc SettingsDesktopSound}" />
                         </StackPanel>
 
                         <StackPanel Orientation="Horizontal">
-                            <Button x:Name="TestAlertBtn" Content="Test-Alarm senden" Click="OnTestAlert" Padding="12,5" />
+                            <Button x:Name="TestAlertBtn" Content="{local:Loc SettingsTestAlertBtn}" Click="OnTestAlert" Padding="12,5" />
                             <TextBlock x:Name="TestAlertStatus" Margin="10,0,0,0" VerticalAlignment="Center" Opacity="0.8" />
                         </StackPanel>
                     </StackPanel>
                 </Border>
 
-                <TextBlock Text="Scanner &amp; Ablauf" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8" />
+                <TextBlock Text="{local:Loc SettingsHdrScanner}" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8" />
                 <Border Style="{StaticResource CardBorder}" Margin="0,0,0,14">
                     <StackPanel>
-                        <CheckBox x:Name="VerifyPositionBox" Content="Fachposition nach jedem Schritt prüfen (bei Abweichung pausieren)" Margin="0,0,0,10" />
+                        <CheckBox x:Name="VerifyPositionBox" Content="{local:Loc SettingsVerifyPos}" Margin="0,0,0,10" />
 
                         <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="140" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="Neu kalibrieren nach Pause ab (Minuten)" VerticalAlignment="Center" />
+                            <TextBlock Text="{local:Loc SettingsRecalLabel}" VerticalAlignment="Center" />
                             <TextBox x:Name="RecalBox" Grid.Column="1" />
                         </Grid>
 
@@ -63,7 +64,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="140" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="Nach N leeren Fächern in Folge stoppen (0 = aus)" VerticalAlignment="Center" />
+                            <TextBlock Text="{local:Loc SettingsConsecEmptyLabel}" VerticalAlignment="Center" />
                             <TextBox x:Name="ConsecEmptyBox" Grid.Column="1" />
                         </Grid>
 
@@ -72,20 +73,19 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="140" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="Standard-JPEG-Qualität (1–100, Standard: 100)" VerticalAlignment="Center" />
+                            <TextBlock Text="{local:Loc SettingsJpegQualityLabel}" VerticalAlignment="Center" />
                             <TextBox x:Name="JpegQualityDefaultBox" Grid.Column="1" />
                         </Grid>
 
-                        <Grid Margin="0,0,0,8" ToolTipService.ShowDuration="25000"
-                              ToolTip="Farb-Subsampling (beide speichern 8-Bit-JPEGs aus 16-Bit-Scans):&#x0a;• 4:4:4 (Maximal): Volle Farbauflösung für jeden Pixel – höchste Archivqualität (~35 MB bei 5000 dpi).&#x0a;• 4:2:0 (wie CyberView X): Volle Helligkeit, Farbe in 2×2-Blöcken gebündelt – ca. halb so groß (~18–22 MB), optisch nahezu identisch.">
+                        <Grid Margin="0,0,0,8" ToolTipService.ShowDuration="25000" ToolTip="{local:Loc TipSubsampling}">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="180" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="Standard-Farb-Subsampling (?)" VerticalAlignment="Center" />
+                            <TextBlock Text="{local:Loc SettingsSubsamplingLabel}" VerticalAlignment="Center" />
                             <ComboBox x:Name="SubsamplingDefaultCombo" Grid.Column="1">
-                                <ComboBoxItem Content="4:4:4 (Maximal)" Tag="Yuv444" />
-                                <ComboBoxItem Content="4:2:0 (wie CyberView X)" Tag="Yuv420" />
+                                <ComboBoxItem Content="{local:Loc Subsampling444}" Tag="Yuv444" />
+                                <ComboBoxItem Content="{local:Loc Subsampling420}" Tag="Yuv420" />
                             </ComboBox>
                         </Grid>
 
@@ -94,23 +94,36 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="140" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="Mindestens freier Speicherplatz (GB)" VerticalAlignment="Center" />
+                            <TextBlock Text="{local:Loc SettingsMinFreeGbLabel}" VerticalAlignment="Center" />
                             <TextBox x:Name="MinFreeGbBox" Grid.Column="1" />
                         </Grid>
                     </StackPanel>
                 </Border>
 
-                <TextBlock Text="Speicher &amp; Netzwerk (Änderung ab Neustart)" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8" />
+                <TextBlock Text="{local:Loc SettingsHdrStorage}" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,8" />
                 <Border Style="{StaticResource CardBorder}" Margin="0,0,0,8">
                     <StackPanel>
-                        <TextBlock Text="Datenordner" Margin="0,0,0,4" />
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="180" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{local:Loc SettingsLanguageLabel}" VerticalAlignment="Center" />
+                            <ComboBox x:Name="LanguageCombo" Grid.Column="1">
+                                <ComboBoxItem Content="{local:Loc SettingsLangSystem}" Tag="system" />
+                                <ComboBoxItem Content="English" Tag="en" />
+                                <ComboBoxItem Content="Deutsch" Tag="de" />
+                            </ComboBox>
+                        </Grid>
+
+                        <TextBlock Text="{local:Loc SettingsDataRootLabel}" Margin="0,0,0,4" />
                         <Grid Margin="0,0,0,10">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBox x:Name="DataRootBox" Margin="0,0,8,0" />
-                            <Button Grid.Column="1" Content="Durchsuchen…" Click="OnBrowseDataRoot" Padding="10,4" />
+                            <Button Grid.Column="1" Content="{local:Loc SettingsBrowse}" Click="OnBrowseDataRoot" Padding="10,4" />
                         </Grid>
 
                         <Grid Margin="0,0,0,8">
@@ -118,7 +131,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="140" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="Standard-Stapelordner" VerticalAlignment="Center" />
+                            <TextBlock Text="{local:Loc SettingsBatchGroupLabel}" VerticalAlignment="Center" />
                             <TextBox x:Name="BatchGroupBox" Grid.Column="1" />
                         </Grid>
 
@@ -127,20 +140,20 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="140" />
                             </Grid.ColumnDefinitions>
-                            <TextBlock Text="HTTP-Port (für CLI, MCP &amp; Statusboard)" VerticalAlignment="Center" />
+                            <TextBlock Text="{local:Loc SettingsPortLabel}" VerticalAlignment="Center" />
                             <TextBox x:Name="PortBox" Grid.Column="1" />
                         </Grid>
 
-                        <CheckBox x:Name="LanBox" Content="Statusboard (/status) im lokalen Netzwerk freigeben" Margin="0,0,0,6" />
-                        <CheckBox x:Name="SimBox" Content="Simulator statt echtem Scanner verwenden (ab Neustart)" />
+                        <CheckBox x:Name="LanBox" Content="{local:Loc SettingsLanBox}" Margin="0,0,0,6" />
+                        <CheckBox x:Name="SimBox" Content="{local:Loc SettingsSimBox}" />
                     </StackPanel>
                 </Border>
             </StackPanel>
         </ScrollViewer>
 
         <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
-            <Button Content="Abbrechen" IsCancel="True" Padding="16,6" Margin="0,0,8,0" />
-            <Button Content="Speichern" IsDefault="True" Click="OnSave" Padding="18,6" FontWeight="SemiBold" />
+            <Button Content="{local:Loc BtnCancel}" IsCancel="True" Padding="16,6" Margin="0,0,8,0" />
+            <Button Content="{local:Loc BtnSave}" IsDefault="True" Click="OnSave" Padding="18,6" FontWeight="SemiBold" />
         </StackPanel>
     </Grid>
 </Window>

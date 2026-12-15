@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Help" xml:space="preserve"><value>slidepilot-cli – Kommandozeile für die laufende SlidePilot-App
+
+  slidepilot-cli status                                  Zustand des Scanners und des laufenden Magazins
+  slidepilot-cli watch                                   Zustand alle 2 s, endet bei Pause oder Ende (Exit-Code 2 bei Pause)
+  slidepilot-cli probe                                   Rein lesender USB-Hardware-Dump (INQUIRY/0xDD/0xD7/Block95) für neue Modelle
+  slidepilot-cli batch &lt;Name&gt; &lt;Größe&gt; [--dpi N] [--quality N] [--subsampling 444|420]   Neues Magazin anlegen und direkt starten
+  slidepilot-cli magazines                               Alle Magazine mit Stand und Ordnerpfad
+  slidepilot-cli pause | stop
+  slidepilot-cli resume [--skip]                         Fortsetzen; --skip überspringt das aktuelle Fach
+  slidepilot-cli device connect|next|prev|reload|calibrate
+  slidepilot-cli device goto &lt;Fach&gt; | set-position &lt;Fach&gt;
+  slidepilot-cli log [Zeilen]
+  slidepilot-cli sim stau|lesefehler|leer|dunkel &lt;Fach&gt;  (nur Simulator)
+
+Erweitert (Stapel/Gruppen):
+  slidepilot-cli orders | order new &lt;Name&gt; [--dpi N] | order show &lt;ID&gt;
+  slidepilot-cli magazine add &lt;ID&gt; &lt;Name&gt; &lt;Größe&gt; | start &lt;ID&gt; &lt;Nr&gt; | rescan &lt;ID&gt; &lt;Nr&gt; &lt;Fach&gt;
+
+Optionen: --url http://localhost:8080 (oder Umgebungsvariable SLIDEPILOT_URL), --lang en|de (oder SLIDEPILOT_LANG), --json</value></data>
+  <data name="StartedFmt" xml:space="preserve"><value>Gestartet: {0} ({1} Fächer) → {2}</value></data>
+  <data name="OrderCreatedFmt" xml:space="preserve"><value>Auftrag angelegt: {0} ({1})</value></data>
+  <data name="OrderRowFmt" xml:space="preserve"><value>{0}  {1,-24} {2} von {3} Fächern, {4} dpi</value></data>
+  <data name="MagAddedFmt" xml:space="preserve"><value>Magazin {0:D2} „{1}“ hinzugefügt.</value></data>
+  <data name="MsgStarted" xml:space="preserve"><value>Gestartet.</value></data>
+  <data name="MsgPauseQueued" xml:space="preserve"><value>Pause nach dem laufenden Dia.</value></data>
+  <data name="MsgStopped" xml:space="preserve"><value>Gestoppt.</value></data>
+  <data name="MsgResumedSkip" xml:space="preserve"><value>Weiter mit dem nächsten Fach.</value></data>
+  <data name="MsgResumed" xml:space="preserve"><value>Fortgesetzt.</value></data>
+  <data name="MsgRescanned" xml:space="preserve"><value>Nachgescannt.</value></data>
+  <data name="MsgDone" xml:space="preserve"><value>Erledigt.</value></data>
+  <data name="MsgScheduled" xml:space="preserve"><value>Vorgemerkt.</value></data>
+  <data name="DevicePosFmt" xml:space="preserve"><value>Scanner steht auf Fach {0}{1}.</value></data>
+  <data name="DeviceLastFrame" xml:space="preserve"><value> (letztes Dia)</value></data>
+  <data name="ErrUnknownDeviceCmdFmt" xml:space="preserve"><value>Unbekannter Gerätebefehl „{0}“.</value></data>
+  <data name="ErrUnknownCmdFmt" xml:space="preserve"><value>Unbekannter Befehl „{0}“.</value></data>
+  <data name="ErrUnreachableFmt" xml:space="preserve"><value>SlidePilot ist unter {0} nicht erreichbar. Läuft die App? ({1})</value></data>
+  <data name="ErrPrefixFmt" xml:space="preserve"><value>Fehler: {0}</value></data>
+  <data name="ErrMissingArgFmt" xml:space="preserve"><value>Angabe fehlt: {0}. Hilfe: slidepilot-cli help</value></data>
+  <data name="StatusNotConnected" xml:space="preserve"><value> (nicht verbunden)</value></data>
+  <data name="StatusIdleFmt" xml:space="preserve"><value>Bereit. Scanner: {0}. {1}</value></data>
+  <data name="StatusFinishFmt" xml:space="preserve"><value>, fertig um {0}</value></data>
+  <data name="StatusPaused" xml:space="preserve"><value>PAUSIERT</value></data>
+  <data name="StatusRunning" xml:space="preserve"><value>Läuft</value></data>
+  <data name="StatusActiveFmt" xml:space="preserve"><value>{0}: {1} / {2}, Fach {3} von {4}, {5} gesichert, {6} leer{7}</value></data>
+  <data name="StateOpen" xml:space="preserve"><value>offen</value></data>
+  <data name="StateRunning" xml:space="preserve"><value>läuft</value></data>
+  <data name="StatePaused" xml:space="preserve"><value>pausiert</value></data>
+  <data name="StateInterrupted" xml:space="preserve"><value>unterbrochen</value></data>
+  <data name="StateNeedsReview" xml:space="preserve"><value>zu kontrollieren</value></data>
+  <data name="StateDone" xml:space="preserve"><value>fertig</value></data>
+</root>

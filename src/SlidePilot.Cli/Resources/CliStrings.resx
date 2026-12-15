@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="Help" xml:space="preserve"><value>slidepilot-cli – Command line for the running SlidePilot app
+
+  slidepilot-cli status                                  Current scanner and magazine status
+  slidepilot-cli watch                                   Poll status every 2 s, exits on pause or idle (exit code 2 on pause)
+  slidepilot-cli probe                                   Read-only USB hardware dump (INQUIRY/0xDD/0xD7/Block95) for porting models
+  slidepilot-cli batch &lt;Name&gt; &lt;Size&gt; [--dpi N] [--quality N] [--subsampling 444|420]   Create and start a new magazine
+  slidepilot-cli magazines                               List all magazines with progress and folder path
+  slidepilot-cli pause | stop
+  slidepilot-cli resume [--skip]                         Resume; --skip skips the current slot
+  slidepilot-cli device connect|next|prev|reload|calibrate
+  slidepilot-cli device goto &lt;Slot&gt; | set-position &lt;Slot&gt;
+  slidepilot-cli log [Lines]
+  slidepilot-cli sim stau|lesefehler|leer|dunkel &lt;Slot&gt;  (simulator only)
+
+Advanced (batches/groups):
+  slidepilot-cli orders | order new &lt;Name&gt; [--dpi N] | order show &lt;ID&gt;
+  slidepilot-cli magazine add &lt;ID&gt; &lt;Name&gt; &lt;Size&gt; | start &lt;ID&gt; &lt;No&gt; | rescan &lt;ID&gt; &lt;No&gt; &lt;Slot&gt;
+
+Options: --url http://localhost:8080 (or env SLIDEPILOT_URL), --lang en|de (or SLIDEPILOT_LANG), --json</value></data>
+  <data name="StartedFmt" xml:space="preserve"><value>Started: {0} ({1} slots) → {2}</value></data>
+  <data name="OrderCreatedFmt" xml:space="preserve"><value>Batch created: {0} ({1})</value></data>
+  <data name="OrderRowFmt" xml:space="preserve"><value>{0}  {1,-24} {2} of {3} slots, {4} dpi</value></data>
+  <data name="MagAddedFmt" xml:space="preserve"><value>Magazine {0:D2} '{1}' added.</value></data>
+  <data name="MsgStarted" xml:space="preserve"><value>Started.</value></data>
+  <data name="MsgPauseQueued" xml:space="preserve"><value>Will pause after the current slide.</value></data>
+  <data name="MsgStopped" xml:space="preserve"><value>Stopped.</value></data>
+  <data name="MsgResumedSkip" xml:space="preserve"><value>Skipping to next slot.</value></data>
+  <data name="MsgResumed" xml:space="preserve"><value>Resumed.</value></data>
+  <data name="MsgRescanned" xml:space="preserve"><value>Rescanned.</value></data>
+  <data name="MsgDone" xml:space="preserve"><value>Done.</value></data>
+  <data name="MsgScheduled" xml:space="preserve"><value>Scheduled.</value></data>
+  <data name="DevicePosFmt" xml:space="preserve"><value>Scanner is at slot {0}{1}.</value></data>
+  <data name="DeviceLastFrame" xml:space="preserve"><value> (last slide)</value></data>
+  <data name="ErrUnknownDeviceCmdFmt" xml:space="preserve"><value>Unknown device command '{0}'.</value></data>
+  <data name="ErrUnknownCmdFmt" xml:space="preserve"><value>Unknown command '{0}'.</value></data>
+  <data name="ErrUnreachableFmt" xml:space="preserve"><value>SlidePilot is not reachable at {0}. Is the app running? ({1})</value></data>
+  <data name="ErrPrefixFmt" xml:space="preserve"><value>Error: {0}</value></data>
+  <data name="ErrMissingArgFmt" xml:space="preserve"><value>Missing argument: {0}. Help: slidepilot-cli help</value></data>
+  <data name="StatusNotConnected" xml:space="preserve"><value> (not connected)</value></data>
+  <data name="StatusIdleFmt" xml:space="preserve"><value>Ready. Scanner: {0}. {1}</value></data>
+  <data name="StatusFinishFmt" xml:space="preserve"><value>, finishes at {0}</value></data>
+  <data name="StatusPaused" xml:space="preserve"><value>PAUSED</value></data>
+  <data name="StatusRunning" xml:space="preserve"><value>Running</value></data>
+  <data name="StatusActiveFmt" xml:space="preserve"><value>{0}: {1} / {2}, slot {3} of {4}, {5} saved, {6} empty{7}</value></data>
+  <data name="StateOpen" xml:space="preserve"><value>open</value></data>
+  <data name="StateRunning" xml:space="preserve"><value>running</value></data>
+  <data name="StatePaused" xml:space="preserve"><value>paused</value></data>
+  <data name="StateInterrupted" xml:space="preserve"><value>interrupted</value></data>
+  <data name="StateNeedsReview" xml:space="preserve"><value>review</value></data>
+  <data name="StateDone" xml:space="preserve"><value>done</value></data>
+</root>

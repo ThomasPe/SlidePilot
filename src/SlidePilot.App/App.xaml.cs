@@ -26,6 +26,7 @@ public partial class App : System.Windows.Application
         var args = e.Args;
         _settingsStore = new AppSettingsStore(AppSettingsStore.DefaultPath);
         var settings = _settingsStore.Current;
+        Loc.Apply(Environment.GetEnvironmentVariable("SLIDEPILOT_LANG") ?? settings.Language);
 
         string dataRoot = Environment.GetEnvironmentVariable("SLIDEPILOT_DATA")
                           ?? Environment.GetEnvironmentVariable("DIASCAN_DATA")
@@ -111,8 +112,8 @@ public partial class App : System.Windows.Application
             if (_engine is not null && _engine.GetStatus().State != EngineState.Idle)
             {
                 var res = System.Windows.MessageBox.Show(
-                    "Es läuft oder pausiert gerade ein Magazin.\n\nWirklich beenden? (Bereits gescannte Dias bleiben gespeichert und können später fortgesetzt werden.)",
-                    "SlidePilot beenden",
+                    Loc.Get("ConfirmExitMsg"),
+                    Loc.Get("ConfirmExitTitle"),
                     MessageBoxButton.YesNo,
                     MessageBoxImage.Warning);
                 if (res != MessageBoxResult.Yes) return;

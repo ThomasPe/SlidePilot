@@ -19,10 +19,10 @@ public partial class AboutWindow : Window
         int plus = version.IndexOf('+');
         if (plus > 0) version = version[..plus];
 
-        VersionText.Text = $"Version {version}";
+        VersionText.Text = Loc.Fmt("AboutVersionFmt", version);
         StatusUrlLink.NavigateUri = new Uri(statusUrl);
         StatusUrlRun.Text = statusUrl;
-        EnvInfoText.Text = $"Laufzeit: {RuntimeInformation.FrameworkDescription}\nScanner: {deviceName}\nDatenordner: {dataRoot}";
+        EnvInfoText.Text = Loc.Fmt("AboutEnvInfoFmt", RuntimeInformation.FrameworkDescription, deviceName, dataRoot);
     }
 
     private void OnNavigate(object sender, RequestNavigateEventArgs e)
@@ -33,7 +33,7 @@ public partial class AboutWindow : Window
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show(ex.Message, "Link konnte nicht geöffnet werden", MessageBoxButton.OK, MessageBoxImage.Warning);
+            System.Windows.MessageBox.Show(ex.Message, Loc.Get("ErrLinkFailed"), MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         e.Handled = true;
     }

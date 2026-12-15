@@ -1,7 +1,8 @@
 <Window x:Class="SlidePilot.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="SlidePilot – Batch-Scanner"
+        xmlns:local="clr-namespace:SlidePilot.App"
+        Title="{local:Loc AppTitle}"
         Icon="pack://application:,,,/Assets/SlidePilot.ico"
         Width="1320" Height="820"
         MinWidth="980" MinHeight="640"
@@ -21,19 +22,19 @@
                     <Image Source="pack://application:,,,/Assets/SlidePilot.ico" Width="24" Height="24" VerticalAlignment="Center" Margin="0,0,8,0" RenderOptions.BitmapScalingMode="HighQuality" />
                     <TextBlock Text="SlidePilot" FontSize="18" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,14,0" />
                     <Border x:Name="DevicePill" CornerRadius="12" Padding="10,4" Background="#2A313A" VerticalAlignment="Center" Margin="0,0,10,0">
-                        <TextBlock x:Name="DeviceStatusText" Text="Verbinde…" FontWeight="SemiBold" Foreground="White" FontSize="12" />
+                        <TextBlock x:Name="DeviceStatusText" Text="{local:Loc StatusConnecting}" FontWeight="SemiBold" Foreground="White" FontSize="12" />
                     </Border>
                 </StackPanel>
 
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="BtnConnect" Content="Verbinden" Click="OnConnect" Padding="10,4" Margin="0,0,6,0" />
-                    <Button x:Name="BtnPrev" Content="◀ Zurück" Click="OnPrevSlide" Padding="8,4" Margin="0,0,4,0" ToolTip="Ein Fach zurückfahren" />
-                    <Button x:Name="BtnNext" Content="Vor ▶" Click="OnNextSlide" Padding="8,4" Margin="0,0,8,0" ToolTip="Ein Fach vorfahren" />
-                    <TextBlock Text="Fach:" VerticalAlignment="Center" Opacity="0.8" Margin="0,0,4,0" />
+                    <Button x:Name="BtnConnect" Content="{local:Loc BtnConnect}" Click="OnConnect" Padding="10,4" Margin="0,0,6,0" />
+                    <Button x:Name="BtnPrev" Content="{local:Loc BtnPrev}" Click="OnPrevSlide" Padding="8,4" Margin="0,0,4,0" ToolTip="{local:Loc TipPrev}" />
+                    <Button x:Name="BtnNext" Content="{local:Loc BtnNext}" Click="OnNextSlide" Padding="8,4" Margin="0,0,8,0" ToolTip="{local:Loc TipNext}" />
+                    <TextBlock Text="{local:Loc LblSlot}" VerticalAlignment="Center" Opacity="0.8" Margin="0,0,4,0" />
                     <Border x:Name="PosSpinnerBorder" Width="74" Height="30" Margin="0,0,4,0" CornerRadius="4" BorderThickness="1"
                             BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}"
                             Background="{DynamicResource ControlFillColorDefaultBrush}"
-                            ToolTip="Zeigt die aktuelle Scanner-Position (0xDD). Per Pfeilen, Mausrad oder Eingabe ändern und „Gehe zu“ (fahren) oder „Setzen“ (nur Zähler) klicken.">
+                            ToolTip="{local:Loc TipPosSpinner}">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -46,17 +47,17 @@
                                     <RowDefinition Height="*" />
                                     <RowDefinition Height="*" />
                                 </Grid.RowDefinitions>
-                                <RepeatButton Grid.Row="0" Content="▲" Style="{StaticResource SpinRepeatButton}" Click="OnPosStepUp" ToolTip="Fachnummer +1" />
-                                <RepeatButton Grid.Row="1" Content="▼" Style="{StaticResource SpinRepeatButton}" Click="OnPosStepDown" ToolTip="Fachnummer −1" />
+                                <RepeatButton Grid.Row="0" Content="▲" Style="{StaticResource SpinRepeatButton}" Click="OnPosStepUp" ToolTip="{local:Loc TipPosStepUp}" />
+                                <RepeatButton Grid.Row="1" Content="▼" Style="{StaticResource SpinRepeatButton}" Click="OnPosStepDown" ToolTip="{local:Loc TipPosStepDown}" />
                             </Grid>
                         </Grid>
                     </Border>
-                    <Button x:Name="BtnGoto" Content="Gehe zu" Click="OnGotoSlide" Padding="8,4" Margin="0,0,4,0" ToolTip="Bewegt das Magazin physisch schrittweise zur angegebenen Fachnummer" />
-                    <Button x:Name="BtnSetPos" Content="Setzen" Click="OnSetPositionCounter" Padding="8,4" Margin="0,0,6,0" ToolTip="Korrigiert nur den internen Zähler im Scanner (0xD1 0x80), ohne das Magazin zu bewegen (DigitDia 6000: 1–100)" />
-                    <Button x:Name="BtnReload" Content="Neu laden" Click="OnReloadMagazine" Padding="8,4" Margin="0,0,6,0" ToolTip="Magazin neu einziehen / zurücksetzen" />
-                    <Button x:Name="BtnCalibrate" Content="Kalibrieren" Click="OnCalibrate" Padding="8,4" Margin="0,0,8,0" ToolTip="Dunkel-/Weißabgleich vor dem nächsten Dia erzwingen" />
-                    <Button Content="Einstellungen" Click="OnOpenSettings" Padding="10,4" Margin="0,0,4,0" />
-                    <Button Content="Info" Click="OnOpenAbout" Padding="8,4" ToolTip="Über SlidePilot (Version, Lizenz, GitHub)" />
+                    <Button x:Name="BtnGoto" Content="{local:Loc BtnGoto}" Click="OnGotoSlide" Padding="8,4" Margin="0,0,4,0" ToolTip="{local:Loc TipGoto}" />
+                    <Button x:Name="BtnSetPos" Content="{local:Loc BtnSetPos}" Click="OnSetPositionCounter" Padding="8,4" Margin="0,0,6,0" ToolTip="{local:Loc TipSetPos}" />
+                    <Button x:Name="BtnReload" Content="{local:Loc BtnReload}" Click="OnReloadMagazine" Padding="8,4" Margin="0,0,6,0" ToolTip="{local:Loc TipReload}" />
+                    <Button x:Name="BtnCalibrate" Content="{local:Loc BtnCalibrate}" Click="OnCalibrate" Padding="8,4" Margin="0,0,8,0" ToolTip="{local:Loc TipCalibrate}" />
+                    <Button Content="{local:Loc BtnSettings}" Click="OnOpenSettings" Padding="10,4" Margin="0,0,4,0" />
+                    <Button Content="{local:Loc BtnInfo}" Click="OnOpenAbout" Padding="8,4" ToolTip="{local:Loc TipInfo}" />
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -67,12 +68,12 @@
                 CornerRadius="8" Padding="14,10" Margin="0,0,0,10">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
-                    <Button Content="Fortsetzen (erneut)" Click="OnResumeRetry" Padding="14,7" FontWeight="Bold" Margin="0,0,8,0" />
-                    <Button Content="Fach überspringen" Click="OnResumeSkip" Padding="12,7" Margin="0,0,8,0" />
-                    <Button Content="Stopp" Click="OnStop" Padding="12,7" />
+                    <Button Content="{local:Loc BtnResumeRetry}" Click="OnResumeRetry" Padding="14,7" FontWeight="Bold" Margin="0,0,8,0" />
+                    <Button Content="{local:Loc BtnResumeSkip}" Click="OnResumeSkip" Padding="12,7" Margin="0,0,8,0" />
+                    <Button Content="{local:Loc BtnStop}" Click="OnStop" Padding="12,7" />
                 </StackPanel>
                 <StackPanel VerticalAlignment="Center">
-                    <TextBlock Text="MANUELLER EINGRIFF NÖTIG" FontSize="12" FontWeight="Bold" Foreground="#FFCA63" />
+                    <TextBlock Text="{local:Loc AlertActionNeeded}" FontSize="12" FontWeight="Bold" Foreground="#FFCA63" />
                     <TextBlock x:Name="AlertBannerText" Text="" FontSize="15" FontWeight="SemiBold" Foreground="White" TextWrapping="Wrap" Margin="0,2,0,0" />
                 </StackPanel>
             </DockPanel>
@@ -97,12 +98,12 @@
                 <!-- Quick-Start Card -->
                 <Border Grid.Row="0" Style="{StaticResource CardBorder}">
                     <StackPanel>
-                        <TextBlock Text="Neues Magazin starten" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,10" />
+                        <TextBlock Text="{local:Loc QuickStartHeader}" FontSize="15" FontWeight="SemiBold" Margin="0,0,0,10" />
 
-                        <TextBlock Text="Magazinname" FontSize="12" Opacity="0.75" Margin="0,0,0,3" />
+                        <TextBlock Text="{local:Loc LblMagName}" FontSize="12" Opacity="0.75" Margin="0,0,0,3" />
                         <TextBox x:Name="MagNameBox" Margin="0,0,0,8" />
 
-                        <TextBlock Text="Fachzahl" FontSize="12" Opacity="0.75" Margin="0,0,0,3" />
+                        <TextBlock Text="{local:Loc LblCapacity}" FontSize="12" Opacity="0.75" Margin="0,0,0,3" />
                         <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -123,7 +124,7 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0">
-                                <TextBlock Text="Auflösung (dpi)" FontSize="12" Opacity="0.75" Margin="0,0,0,3" />
+                                <TextBlock Text="{local:Loc LblDpi}" FontSize="12" Opacity="0.75" Margin="0,0,0,3" />
                                 <ComboBox x:Name="DpiCombo" SelectionChanged="OnQuickStartSettingChanged">
                                     <ComboBoxItem Content="1000" Tag="1000" />
                                     <ComboBoxItem Content="2500" Tag="2500" IsSelected="True" />
@@ -133,11 +134,11 @@
                                 </ComboBox>
                             </StackPanel>
                             <StackPanel Grid.Column="2">
-                                <TextBlock Text="Staub (IR)" FontSize="12" Opacity="0.75" Margin="0,0,0,3" />
+                                <TextBlock Text="{local:Loc LblDust}" FontSize="12" Opacity="0.75" Margin="0,0,0,3" />
                                 <ComboBox x:Name="DustCombo" SelectionChanged="OnQuickStartSettingChanged">
-                                    <ComboBoxItem Content="Aus" Tag="Off" />
-                                    <ComboBoxItem Content="Normal" Tag="Normal" IsSelected="True" />
-                                    <ComboBoxItem Content="Stark" Tag="Strong" />
+                                    <ComboBoxItem Content="{local:Loc DustOff}" Tag="Off" />
+                                    <ComboBoxItem Content="{local:Loc DustNormal}" Tag="Normal" IsSelected="True" />
+                                    <ComboBoxItem Content="{local:Loc DustStrong}" Tag="Strong" />
                                 </ComboBox>
                             </StackPanel>
                         </Grid>
@@ -149,28 +150,28 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <StackPanel Grid.Column="0">
-                                <TextBlock Text="JPEG %" FontSize="12" Opacity="0.75" Margin="0,0,0,3" />
-                                <TextBox x:Name="JpegQualityBox" Text="100" VerticalContentAlignment="Center" TextChanged="OnQuickStartSettingChanged" ToolTip="JPEG-Qualität (1–100, Standard: 100)" />
+                                <TextBlock Text="{local:Loc LblJpegQuality}" FontSize="12" Opacity="0.75" Margin="0,0,0,3" />
+                                <TextBox x:Name="JpegQualityBox" Text="100" VerticalContentAlignment="Center" TextChanged="OnQuickStartSettingChanged" ToolTip="{local:Loc TipJpegQuality}" />
                             </StackPanel>
                             <StackPanel Grid.Column="2" ToolTipService.ShowDuration="25000"
-                                        ToolTip="Farb-Subsampling (beide speichern 8-Bit-JPEGs aus 16-Bit-Scans):&#x0a;• 4:4:4 (Maximal): Volle Farbauflösung für jeden Pixel – höchste Archivqualität (~35 MB bei 5000 dpi).&#x0a;• 4:2:0 (wie CyberView X): Volle Helligkeit, Farbe in 2×2-Blöcken gebündelt – ca. halb so groß (~18–22 MB), optisch nahezu identisch.">
-                                <TextBlock Text="Farb-Subsampling (?)" FontSize="12" Opacity="0.75" Margin="0,0,0,3" />
+                                        ToolTip="{local:Loc TipSubsampling}">
+                                <TextBlock Text="{local:Loc LblSubsampling}" FontSize="12" Opacity="0.75" Margin="0,0,0,3" />
                                 <ComboBox x:Name="SubsamplingCombo" SelectionChanged="OnQuickStartSettingChanged">
-                                    <ComboBoxItem Content="4:4:4 (Maximal)" Tag="Yuv444" IsSelected="True" />
-                                    <ComboBoxItem Content="4:2:0 (wie CyberView X)" Tag="Yuv420" />
+                                    <ComboBoxItem Content="{local:Loc Subsampling444}" Tag="Yuv444" IsSelected="True" />
+                                    <ComboBoxItem Content="{local:Loc Subsampling420}" Tag="Yuv420" />
                                 </ComboBox>
                             </StackPanel>
                         </Grid>
 
                         <UniformGrid Columns="2" Margin="0,2,0,10">
-                            <CheckBox x:Name="ChkAutoExp" Content="Auto Exposure" IsChecked="True" Margin="0,2" Checked="OnQuickStartSettingChanged" Unchecked="OnQuickStartSettingChanged" />
-                            <CheckBox x:Name="ChkAutoCrop" Content="Auto-Zuschnitt" IsChecked="True" Margin="0,2" Checked="OnQuickStartSettingChanged" Unchecked="OnQuickStartSettingChanged" />
-                            <CheckBox x:Name="ChkAutoContrast" Content="Auto Kontrast" Margin="0,2" Checked="OnQuickStartSettingChanged" Unchecked="OnQuickStartSettingChanged" />
-                            <CheckBox x:Name="ChkAutoBalance" Content="Auto Balance" Margin="0,2" Checked="OnQuickStartSettingChanged" Unchecked="OnQuickStartSettingChanged" />
-                            <CheckBox x:Name="ChkKeepRaw" Content="Rohdaten (TIFF)" IsChecked="True" Margin="0,2" Checked="OnQuickStartSettingChanged" Unchecked="OnQuickStartSettingChanged" />
+                            <CheckBox x:Name="ChkAutoExp" Content="{local:Loc ChkAutoExposure}" IsChecked="True" Margin="0,2" Checked="OnQuickStartSettingChanged" Unchecked="OnQuickStartSettingChanged" />
+                            <CheckBox x:Name="ChkAutoCrop" Content="{local:Loc ChkAutoCrop}" IsChecked="True" Margin="0,2" Checked="OnQuickStartSettingChanged" Unchecked="OnQuickStartSettingChanged" />
+                            <CheckBox x:Name="ChkAutoContrast" Content="{local:Loc ChkAutoContrast}" Margin="0,2" Checked="OnQuickStartSettingChanged" Unchecked="OnQuickStartSettingChanged" />
+                            <CheckBox x:Name="ChkAutoBalance" Content="{local:Loc ChkAutoBalance}" Margin="0,2" Checked="OnQuickStartSettingChanged" Unchecked="OnQuickStartSettingChanged" />
+                            <CheckBox x:Name="ChkKeepRaw" Content="{local:Loc ChkKeepRaw}" IsChecked="True" Margin="0,2" Checked="OnQuickStartSettingChanged" Unchecked="OnQuickStartSettingChanged" />
                         </UniformGrid>
 
-                        <Button x:Name="BtnStartBatch" Content="▶  Magazin starten" Click="OnStartBatch"
+                        <Button x:Name="BtnStartBatch" Content="{local:Loc BtnStartBatch}" Click="OnStartBatch"
                                 Height="38" FontSize="14" FontWeight="SemiBold" />
                     </StackPanel>
                 </Border>
@@ -184,8 +185,8 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
                         <DockPanel Margin="4,0,4,8">
-                            <TextBlock Text="Magazine" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
-                            <Button DockPanel.Dock="Right" Content="Ordner" Click="OnOpenDataFolder" Padding="8,2" FontSize="12" />
+                            <TextBlock Text="{local:Loc HdrMagazines}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <Button DockPanel.Dock="Right" Content="{local:Loc BtnFolder}" Click="OnOpenDataFolder" Padding="8,2" FontSize="12" />
                         </DockPanel>
 
                         <ListBox x:Name="MagazineList" Grid.Row="1" SelectionChanged="OnMagazineSelected"
@@ -210,22 +211,22 @@
                         </ListBox>
 
                         <StackPanel Grid.Row="2" Margin="2,8,2,0">
-                            <Button x:Name="BtnScanCurrent" Content="Aktuelles Dia in Magazin scannen" Click="OnScanCurrentSlide"
+                            <Button x:Name="BtnScanCurrent" Content="{local:Loc BtnScanCurrent}" Click="OnScanCurrentSlide"
                                     Padding="10,5" Margin="0,0,0,6"
-                                    ToolTip="Scannt das aktuell im Scanner stehende Dia (ohne Magazinvorschub) direkt in das ausgewählte Magazin." />
+                                    ToolTip="{local:Loc TipScanCurrentNone}" />
                             <StackPanel Orientation="Horizontal">
-                                <Button x:Name="BtnContinueMag" Content="Fortsetzen" Click="OnContinueSelectedMagazine" Padding="10,4" Margin="0,0,6,0" />
-                                <Button x:Name="BtnOpenMagFolder" Content="Ordner öffnen" Click="OnOpenSelectedMagazineFolder" Padding="10,4" />
+                                <Button x:Name="BtnContinueMag" Content="{local:Loc BtnContinue}" Click="OnContinueSelectedMagazine" Padding="10,4" Margin="0,0,6,0" />
+                                <Button x:Name="BtnOpenMagFolder" Content="{local:Loc BtnOpenFolder}" Click="OnOpenSelectedMagazineFolder" Padding="10,4" />
                             </StackPanel>
                         </StackPanel>
                     </Grid>
                 </Border>
             </Grid>
 
-            <!-- Right Workspace: Live-Scan | Kontrolle | Protokoll -->
+            <!-- Right Workspace: Live Scan | Review | Log -->
             <TabControl x:Name="MainTabs" Grid.Column="2">
                 <!-- TAB 1: LIVE SCAN -->
-                <TabItem Header="Live-Scan">
+                <TabItem Header="{local:Loc TabLiveScan}">
                     <Grid Margin="8">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -249,7 +250,7 @@
                                 </Grid.ColumnDefinitions>
 
                                 <StackPanel Grid.Row="0" Grid.Column="0">
-                                    <TextBlock x:Name="LiveMagTitle" Text="Bereit – kein Magazin aktiv" FontSize="14" Opacity="0.78" />
+                                    <TextBlock x:Name="LiveMagTitle" Text="{local:Loc LiveIdleTitle}" FontSize="14" Opacity="0.78" />
                                     <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
                                         <TextBlock x:Name="LivePosBig" Text="–" FontSize="40" FontWeight="Bold" />
                                         <TextBlock x:Name="LiveCapBig" Text="" FontSize="22" Opacity="0.65" VerticalAlignment="Bottom" Margin="8,0,0,6" />
@@ -257,14 +258,14 @@
                                 </StackPanel>
 
                                 <StackPanel Grid.Row="0" Grid.Column="1" HorizontalAlignment="Right" Margin="18,0">
-                                    <TextBlock Text="Fertig um" FontSize="12" Opacity="0.7" HorizontalAlignment="Right" />
+                                    <TextBlock Text="{local:Loc LblFinishAt}" FontSize="12" Opacity="0.7" HorizontalAlignment="Right" />
                                     <TextBlock x:Name="LiveFinishBig" Text="–" FontSize="34" FontWeight="Bold" HorizontalAlignment="Right" />
                                     <TextBlock x:Name="LiveRemainingText" Text="" FontSize="12" Opacity="0.75" HorizontalAlignment="Right" />
                                 </StackPanel>
 
                                 <StackPanel Grid.Row="0" Grid.Column="2" VerticalAlignment="Center" Orientation="Vertical">
-                                    <Button x:Name="BtnPause" Content="Pause nach Dia" Click="OnPause" Padding="14,6" Margin="0,0,0,6" IsEnabled="False" />
-                                    <Button x:Name="BtnStop" Content="Stopp" Click="OnStop" Padding="14,6" IsEnabled="False" />
+                                    <Button x:Name="BtnPause" Content="{local:Loc BtnPauseAfterSlide}" Click="OnPause" Padding="14,6" Margin="0,0,0,6" IsEnabled="False" />
+                                    <Button x:Name="BtnStop" Content="{local:Loc BtnStop}" Click="OnStop" Padding="14,6" IsEnabled="False" />
                                 </StackPanel>
 
                                 <Border x:Name="CalibBanner" Grid.Row="1" Grid.ColumnSpan="3" Visibility="Collapsed"
@@ -279,7 +280,7 @@
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock x:Name="LiveCountsText" Grid.Column="0" Text="Warte auf Start…" FontSize="12" Opacity="0.8" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock x:Name="LiveCountsText" Grid.Column="0" Text="{local:Loc LiveWaiting}" FontSize="12" Opacity="0.8" TextTrimming="CharacterEllipsis" />
                                     <TextBlock x:Name="LiveSlideProgressText" Grid.Column="1" Margin="16,0,0,0" Text="" FontSize="12" Opacity="0.8" />
                                 </Grid>
                             </Grid>
@@ -289,7 +290,7 @@
                         <Border Grid.Row="1" Style="{StaticResource CardBorder}" Padding="8" Background="#0D1014" Margin="0,0,0,10">
                             <Grid>
                                 <Image x:Name="LivePreviewImage" Stretch="Uniform" />
-                                <TextBlock x:Name="LivePreviewPlaceholder" Text="Hier erscheint das zuletzt gescannte Dia."
+                                <TextBlock x:Name="LivePreviewPlaceholder" Text="{local:Loc LivePreviewPlaceholder}"
                                            HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#8892A0" FontSize="14" />
                                 <Border x:Name="LivePreviewCaptionBorder" Visibility="Collapsed"
                                         HorizontalAlignment="Left" VerticalAlignment="Bottom"
@@ -324,8 +325,8 @@
                     </Grid>
                 </TabItem>
 
-                <!-- TAB 2: KONTROLLE (MAGAZINE GRID) -->
-                <TabItem Header="Kontrolle">
+                <!-- TAB 2: REVIEW (MAGAZINE GRID) -->
+                <TabItem Header="{local:Loc TabReview}">
                     <Grid Margin="8">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -340,11 +341,11 @@
                         <Border Grid.Row="0" Grid.ColumnSpan="3" Style="{StaticResource CardBorder}" Padding="10,8" Margin="0,0,0,10">
                             <DockPanel>
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
-                                    <Button Content="Aktualisieren" Click="OnRefreshReview" Padding="10,4" Margin="0,0,6,0" />
-                                    <Button x:Name="BtnMarkReviewed" Content="Als geprüft markieren" Click="OnMarkReviewed" Padding="10,4" />
+                                    <Button Content="{local:Loc BtnRefresh}" Click="OnRefreshReview" Padding="10,4" Margin="0,0,6,0" />
+                                    <Button x:Name="BtnMarkReviewed" Content="{local:Loc BtnMarkReviewed}" Click="OnMarkReviewed" Padding="10,4" />
                                 </StackPanel>
                                 <StackPanel VerticalAlignment="Center">
-                                    <TextBlock x:Name="ReviewHeaderTitle" Text="Magazin links auswählen" FontWeight="SemiBold" FontSize="14" />
+                                    <TextBlock x:Name="ReviewHeaderTitle" Text="{local:Loc ReviewSelectHint}" FontWeight="SemiBold" FontSize="14" />
                                     <TextBlock x:Name="ReviewHeaderStats" Text="" FontSize="12" Opacity="0.75" />
                                 </StackPanel>
                             </DockPanel>
@@ -381,14 +382,14 @@
                         <Border Grid.Row="1" Grid.Column="2" Style="{StaticResource CardBorder}">
                             <DockPanel>
                                 <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
-                                    <TextBlock x:Name="InspectInfoText" Text="Dia im Raster anklicken" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8" />
+                                    <TextBlock x:Name="InspectInfoText" Text="{local:Loc InspectHint}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8" />
                                     <UniformGrid Columns="2" Margin="0,0,0,6">
-                                        <Button x:Name="BtnRotLeft" Content="↺ 90° links" Click="OnRotateLeft" Padding="6,5" Margin="0,0,4,0" IsEnabled="False" />
-                                        <Button x:Name="BtnRotRight" Content="↻ 90° rechts" Click="OnRotateRight" Padding="6,5" Margin="4,0,0,0" IsEnabled="False" />
+                                        <Button x:Name="BtnRotLeft" Content="{local:Loc BtnRotLeft}" Click="OnRotateLeft" Padding="6,5" Margin="0,0,4,0" IsEnabled="False" />
+                                        <Button x:Name="BtnRotRight" Content="{local:Loc BtnRotRight}" Click="OnRotateRight" Padding="6,5" Margin="4,0,0,0" IsEnabled="False" />
                                     </UniformGrid>
                                     <UniformGrid Columns="2">
-                                        <Button x:Name="BtnRescan" Content="Nachscannen" Click="OnRescanSlide" Padding="6,5" Margin="0,0,4,0" IsEnabled="False" />
-                                        <Button x:Name="BtnMarkEmpty" Content="Als leer markieren" Click="OnMarkEmptySlide" Padding="6,5" Margin="4,0,0,0" IsEnabled="False" />
+                                        <Button x:Name="BtnRescan" Content="{local:Loc BtnRescan}" Click="OnRescanSlide" Padding="6,5" Margin="0,0,4,0" IsEnabled="False" />
+                                        <Button x:Name="BtnMarkEmpty" Content="{local:Loc BtnMarkEmpty}" Click="OnMarkEmptySlide" Padding="6,5" Margin="4,0,0,0" IsEnabled="False" />
                                     </UniformGrid>
                                 </StackPanel>
                                 <Border Background="#0D1014" CornerRadius="6" Padding="4">
@@ -399,16 +400,16 @@
                     </Grid>
                 </TabItem>
 
-                <!-- TAB 3: PROTOKOLL -->
-                <TabItem Header="Protokoll">
+                <!-- TAB 3: LOG -->
+                <TabItem Header="{local:Loc TabLog}">
                     <Grid Margin="8">
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
                         <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                            <Button Content="Aktualisieren" Click="OnRefreshLog" Padding="10,4" Margin="0,0,8,0" />
-                            <Button Content="Protokoll-Ordner öffnen" Click="OnOpenLogFolder" Padding="10,4" />
+                            <Button Content="{local:Loc BtnRefresh}" Click="OnRefreshLog" Padding="10,4" Margin="0,0,8,0" />
+                            <Button Content="{local:Loc BtnOpenLogFolder}" Click="OnOpenLogFolder" Padding="10,4" />
                         </StackPanel>
                         <TextBox x:Name="LogTextBox" Grid.Row="1" IsReadOnly="True" FontFamily="Consolas" FontSize="12"
                                  VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap" />
@@ -425,7 +426,7 @@
             </Grid.ColumnDefinitions>
             <TextBlock x:Name="FooterLeftText" Grid.Column="0" FontSize="11.5" Opacity="0.82" TextTrimming="CharacterEllipsis">
                 <Run x:Name="FooterApiRun" />
-                <Run Text=" · Statusboard: " />
+                <Run Text="{local:Loc FooterStatusboardPrefix}" />
                 <Hyperlink x:Name="FooterStatusLink" RequestNavigate="OnOpenExternalLink">
                     <Run x:Name="FooterStatusUrlRun" />
                 </Hyperlink>
