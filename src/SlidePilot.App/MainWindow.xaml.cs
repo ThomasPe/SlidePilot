@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Navigation;
 using System.Windows.Threading;
 using SlidePilot.Engine;
 
@@ -399,14 +400,26 @@ public partial class MainWindow : Window
         LogTextBox.ScrollToEnd();
     }
 
+    private string GetStatusboardUrl()
+    {
+        var s = _settingsStore.Current;
+        return s.StatusboardInLan ? $"http://{_localIp}:{s.Port}/status" : $"{_runInfo.Url}/status";
+    }
+
     private void UpdateFooter(EngineStatus? status = null)
     {
         var s = _settingsStore.Current;
         var st = status ?? _engine.GetStatus();
-        string lanHint = s.StatusboardInLan ? $" · Handy-Statusboard: http://{_localIp}:{s.Port}/status" : "";
+        string statusUrl = GetStatusboardUrl();
         string alertHint = !string.IsNullOrWhiteSpace(s.Engine.NtfyUrl) ? " · Handy-Push (ntfy) aktiv" : "";
-        FooterLeftText.Text = $"API: {_runInfo.Url}{lanHint}{alertHint}";
-        FooterLeftText.ToolTip = FooterLeftText.Text;
+        FooterApiRun.Text = $"API: {_runInfo.Url}";
+        if (FooterStatusUrlRun.Text != statusUrl)
+        {
+            FooterStatusUrlRun.Text = statusUrl;
+            FooterStatusLink.NavigateUri = new Uri(statusUrl);
+        }
+        FooterAlertRun.Text = alertHint;
+        FooterLeftText.ToolTip = $"API: {_runInfo.Url} · Statusboard: {statusUrl}{alertHint} (Klicken zum Öffnen im Browser)";
         string? pendingCal = ResolvePendingCalibrationReason(st);
         string calText = st.IsCalibrating
             ? "Kalibrierung: läuft…"
@@ -735,6 +748,26 @@ public partial class MainWindow : Window
             UpdateFooter();
             SuggestNextName();
         }
+    }
+
+    private void OnOpenAbout(object sender, RoutedEventArgs e)
+    {
+        var st = _engine.GetStatus();
+        var win = new AboutWindow(GetStatusboardUrl(), _runInfo.DataRoot, st.DeviceName) { Owner = this };
+        win.ShowDialog();
+    }
+
+    private void OnOpenExternalLink(object sender, RequestNavigateEventArgs e)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            ShowError("Link konnte nicht geöffnet werden", ex.Message);
+        }
+        e.Handled = true;
     }
 
     private void OnOpenDataFolder(object sender, RoutedEventArgs e) => OpenFolder(_store.OrdersRoot);

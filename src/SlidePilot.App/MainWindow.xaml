@@ -54,8 +54,9 @@
                     <Button x:Name="BtnGoto" Content="Gehe zu" Click="OnGotoSlide" Padding="8,4" Margin="0,0,4,0" ToolTip="Bewegt das Magazin physisch schrittweise zur angegebenen Fachnummer" />
                     <Button x:Name="BtnSetPos" Content="Setzen" Click="OnSetPositionCounter" Padding="8,4" Margin="0,0,6,0" ToolTip="Korrigiert nur den internen Zähler im Scanner (0xD1 0x80), ohne das Magazin zu bewegen (DigitDia 6000: 1–100)" />
                     <Button x:Name="BtnReload" Content="Neu laden" Click="OnReloadMagazine" Padding="8,4" Margin="0,0,6,0" ToolTip="Magazin neu einziehen / zurücksetzen" />
-                    <Button x:Name="BtnCalibrate" Content="Kalibrieren" Click="OnCalibrate" Padding="8,4" Margin="0,0,10,0" ToolTip="Dunkel-/Weißabgleich vor dem nächsten Dia erzwingen" />
-                    <Button Content="Einstellungen" Click="OnOpenSettings" Padding="10,4" />
+                    <Button x:Name="BtnCalibrate" Content="Kalibrieren" Click="OnCalibrate" Padding="8,4" Margin="0,0,8,0" ToolTip="Dunkel-/Weißabgleich vor dem nächsten Dia erzwingen" />
+                    <Button Content="Einstellungen" Click="OnOpenSettings" Padding="10,4" Margin="0,0,4,0" />
+                    <Button Content="Info" Click="OnOpenAbout" Padding="8,4" ToolTip="Über SlidePilot (Version, Lizenz, GitHub)" />
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -422,7 +423,14 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock x:Name="FooterLeftText" Grid.Column="0" FontSize="11.5" Opacity="0.72" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="FooterLeftText" Grid.Column="0" FontSize="11.5" Opacity="0.82" TextTrimming="CharacterEllipsis">
+                <Run x:Name="FooterApiRun" />
+                <Run Text=" · Statusboard: " />
+                <Hyperlink x:Name="FooterStatusLink" RequestNavigate="OnOpenExternalLink">
+                    <Run x:Name="FooterStatusUrlRun" />
+                </Hyperlink>
+                <Run x:Name="FooterAlertRun" />
+            </TextBlock>
             <TextBlock x:Name="FooterRightText" Grid.Column="1" Margin="24,0,0,0" FontSize="11.5" Opacity="0.72" />
         </Grid>
     </Grid>
