@@ -21,7 +21,8 @@
                     <Border x:Name="DevicePill" CornerRadius="12" Padding="10,4" Background="#2A313A" VerticalAlignment="Center" Margin="0,0,10,0">
                         <TextBlock x:Name="DeviceStatusText" Text="Verbinde…" FontWeight="SemiBold" Foreground="White" FontSize="12" />
                     </Border>
-                    <TextBlock x:Name="ScannerPosText" Text="" VerticalAlignment="Center" Opacity="0.8" Margin="0,0,12,0" />
+                    <TextBlock x:Name="ScannerPosText" Text="" FontWeight="SemiBold" VerticalAlignment="Center" Opacity="0.88" Margin="0,0,12,0"
+                               ToolTip="Aktuelle Fachposition laut Scanner (0xDD) – aktualisiert sich live bei Navigation und Hardware-Tasten" />
                 </StackPanel>
 
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
@@ -186,9 +187,14 @@
                             </ListBox.ItemTemplate>
                         </ListBox>
 
-                        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="2,8,2,0">
-                            <Button x:Name="BtnContinueMag" Content="Fortsetzen" Click="OnContinueSelectedMagazine" Padding="10,4" Margin="0,0,6,0" />
-                            <Button x:Name="BtnOpenMagFolder" Content="Ordner öffnen" Click="OnOpenSelectedMagazineFolder" Padding="10,4" />
+                        <StackPanel Grid.Row="2" Margin="2,8,2,0">
+                            <Button x:Name="BtnScanCurrent" Content="Aktuelles Dia in Magazin scannen" Click="OnScanCurrentSlide"
+                                    Padding="10,5" Margin="0,0,0,6"
+                                    ToolTip="Scannt das aktuell im Scanner stehende Dia (ohne Magazinvorschub) direkt in das ausgewählte Magazin." />
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="BtnContinueMag" Content="Fortsetzen" Click="OnContinueSelectedMagazine" Padding="10,4" Margin="0,0,6,0" />
+                                <Button x:Name="BtnOpenMagFolder" Content="Ordner öffnen" Click="OnOpenSelectedMagazineFolder" Padding="10,4" />
+                            </StackPanel>
                         </StackPanel>
                     </Grid>
                 </Border>

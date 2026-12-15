@@ -381,6 +381,30 @@ public class EngineTests
         Assert.Equal(1, await env.Engine.PollHardwareButtonOnceAsync());
         Assert.Equal(2, pressed.Count);
     }
+
+    [Fact]
+    public async Task LiveScannerPosition_UpdatesOnPoll_AndScanCurrentSlideDoesNotMoveMagazine()
+    {
+        using var env = new TestEnv();
+        var (order, mag) = env.NewMagazine(capacity: 6);
+        await env.Engine.ConnectAsync();
+
+        // ConnectAsync immediately populates ScannerPosition from 0xDD[2].
+        Assert.Equal(1, env.Engine.GetStatus().ScannerPosition);
+
+        // Navigating via device command updates ScannerPosition live.
+        await env.Engine.DeviceCommandAsync((d, ct) => d.NextSlideAsync(ct));
+        Assert.Equal(2, env.Engine.GetStatus().ScannerPosition);
+
+        // ScanCurrentSlideAsync scans in place without moving: JamAt(4) must NOT trigger.
+        env.Sim.JamAt.Add(4);
+        await env.Engine.ScanCurrentSlideAsync(order.Id, mag.Number, position: 4, keepIfEmpty: true);
+
+        Assert.Equal(SlideState.Scanned, mag.Slide(4).State);
+        Assert.True(File.Exists(env.Store.JpegPath(order, mag, 4)));
+        Assert.Equal(4, env.Engine.GetStatus().LastScannedPosition);
+        Assert.Contains(4, env.Sim.JamAt); // Magazine did not move.
+    }
 }
 
 public class StorageTests

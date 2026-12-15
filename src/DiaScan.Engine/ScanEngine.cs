@@ -37,7 +37,8 @@ public sealed record EngineStatus(
     string DeviceName,
     bool Simulator,
     int? LastScannedPosition,
-    DateTimeOffset? LastCalibratedAt = null);
+    DateTimeOffset? LastCalibratedAt = null,
+    int? ScannerPosition = null);
 
 /// <summary>The scan failed twice on the same slide while the scanner still answers.</summary>
 public sealed class ScanFailedException(string message, Exception inner) : Exception(message, inner);
@@ -62,6 +63,7 @@ public sealed class ScanEngine : IDisposable
     private string? _calibratedKey;
     private string? _calibrationRequest;
     private DateTimeOffset? _lastCalibratedAt;
+    private int? _scannerPosition;
     /// <summary>Slot the engine last moved to itself. Only used when <see cref="EngineOptions.VerifyPosition"/> is off.</summary>
     private int? _assumedPosition;
 
@@ -121,7 +123,7 @@ public sealed class ScanEngine : IDisposable
                 _state, _pauseReason, _message, _order?.Id, _order?.Customer, mag?.Number, mag?.Name,
                 _position, mag?.EffectiveCount ?? 0, mag?.ScannedCount ?? 0, mag?.EmptyCount ?? 0, _slideProgress,
                 finish, perSlide, _pausedSince, _device is not null, _device?.Name ?? "Nicht verbunden",
-                _device?.IsSimulator ?? false, _lastScanned, _lastCalibratedAt);
+                _device?.IsSimulator ?? false, _lastScanned, _lastCalibratedAt, _scannerPosition);
         }
     }
 
@@ -216,7 +218,13 @@ public sealed class ScanEngine : IDisposable
         await _deviceGate.WaitAsync();
         try
         {
-            EnsureDevice();
+            var dev = EnsureDevice();
+            try
+            {
+                var st = await dev.GetStatusAsync(CancellationToken.None);
+                lock (_gate) _scannerPosition = st.CurrentSlide;
+            }
+            catch (Exception) { }
             return null;
         }
         catch (DeviceUnavailableException ex)
@@ -243,7 +251,9 @@ public sealed class ScanEngine : IDisposable
             var dev = EnsureDevice();
             _assumedPosition = null;
             await command(dev, ct);
-            return await dev.GetStatusAsync(ct);
+            var st = await dev.GetStatusAsync(ct);
+            lock (_gate) _scannerPosition = st.CurrentSlide;
+            return st;
         }
         finally
         {
@@ -252,14 +262,23 @@ public sealed class ScanEngine : IDisposable
         }
     }
 
-    /// <summary>Scans one slot again (review step). Only while no magazine is running.</summary>
-    public async Task RescanAsync(string orderId, int magazineNumber, int position, bool keepIfEmpty, CancellationToken ct = default)
+    /// <summary>Scans one slot again (review step), moving the magazine to that slot first. Only while no magazine is running.</summary>
+    public Task RescanAsync(string orderId, int magazineNumber, int position, bool keepIfEmpty, CancellationToken ct = default) =>
+        ScanSingleSlotCoreAsync(orderId, magazineNumber, position, moveToSlot: true, overrideSettings: null, keepIfEmpty, ct);
+
+    /// <summary>Scans whichever slide is currently positioned in the scanner (without moving the magazine) into the given magazine slot.</summary>
+    public Task ScanCurrentSlideAsync(
+        string orderId, int magazineNumber, int position, ScanSettings? overrideSettings = null, bool keepIfEmpty = true, CancellationToken ct = default) =>
+        ScanSingleSlotCoreAsync(orderId, magazineNumber, position, moveToSlot: false, overrideSettings, keepIfEmpty, ct);
+
+    private async Task ScanSingleSlotCoreAsync(
+        string orderId, int magazineNumber, int position, bool moveToSlot, ScanSettings? overrideSettings, bool keepIfEmpty, CancellationToken ct)
     {
         Order order;
         Magazine mag;
         lock (_gate)
         {
-            if (_state != EngineState.Idle) throw new InvalidOperationException("Nachscannen geht nur, wenn kein Magazin läuft.");
+            if (_state != EngineState.Idle) throw new InvalidOperationException("Einzelscan geht nur, wenn kein Magazin läuft.");
             order = _store.Find(orderId) ?? throw new ArgumentException("Auftrag nicht gefunden.");
             mag = order.Magazine(magazineNumber) ?? throw new ArgumentException("Magazin nicht gefunden.");
             if (position < 1 || position > mag.Capacity) throw new ArgumentException("Position außerhalb des Magazins.");
@@ -268,33 +287,42 @@ public sealed class ScanEngine : IDisposable
             _magazine = mag;
             _position = position;
             _slideProgress = 0;
-            _message = $"Fach {position} wird nachgescannt.";
+            _message = moveToSlot ? $"Fach {position} wird nachgescannt." : $"Aktuelles Dia wird als Fach {position} gescannt.";
         }
         RaiseChanged();
         try
         {
-            var settings = order.Settings.Clone();
+            var settings = (overrideSettings ?? order.Settings).Clone();
             var rec = mag.Slide(position);
             var sw = Stopwatch.StartNew();
-            ScannedSlideImage image;
+            ScannedSlideImage? image;
             await _deviceGate.WaitAsync(ct);
             try
             {
                 var dev = EnsureDevice();
                 _assumedPosition = null;
-                if (await MoveToAsync(dev, position, ct)) throw new TransportException($"Fach {position} liegt hinter dem Magazinende.");
-                _assumedPosition = null;
-                image = await ScanWithRetryAsync(dev, settings, TakeCalibrationReason(settings) is not null, position, ct);
-                MarkCalibrated(settings);
+                if (moveToSlot)
+                {
+                    if (await MoveToAsync(dev, position, ct)) throw new TransportException($"Fach {position} liegt hinter dem Magazinende.");
+                    _assumedPosition = null;
+                }
+                string? cal = TakeCalibrationReason(settings);
+                image = await ScanWithRetryAsync(dev, settings, cal is not null, position, ct);
+                if (cal is not null) MarkCalibrated(settings);
             }
             finally
             {
                 _deviceGate.Release();
             }
             await Task.Run(() => ProcessSlide(order, mag, rec, image, settings, keepIfEmpty), ct);
+            image = null;
             rec.DurationSeconds = Math.Round(sw.Elapsed.TotalSeconds, 1);
+            if (rec.State == SlideState.Scanned)
+            {
+                lock (_gate) _lastScanned = position;
+            }
             _store.Save(order);
-            _log.Add($"Nachgescannt: {mag.Name} Fach {position} ({rec.State}).");
+            _log.Add($"{(moveToSlot ? "Nachgescannt" : "Einzeldia gescannt")}: {mag.Name} Fach {position} ({rec.State}).");
         }
         finally
         {
@@ -609,11 +637,13 @@ public sealed class ScanEngine : IDisposable
         }
     }
 
-    private static async Task<DeviceStatus> StatusOrLostAsync(IScannerDevice dev, CancellationToken ct)
+    private async Task<DeviceStatus> StatusOrLostAsync(IScannerDevice dev, CancellationToken ct)
     {
         try
         {
-            return await dev.GetStatusAsync(ct);
+            var st = await dev.GetStatusAsync(ct);
+            lock (_gate) _scannerPosition = st.CurrentSlide;
+            return st;
         }
         catch (OperationCanceledException)
         {
@@ -775,6 +805,7 @@ public sealed class ScanEngine : IDisposable
         }
         _device = null;
         _assumedPosition = null;
+        lock (_gate) _scannerPosition = null;
     }
 
     private void RequestCalibrationInternal(string reason)
@@ -865,6 +896,14 @@ public sealed class ScanEngine : IDisposable
             if (dev is null) return 0;
 
             var st = await dev.GetStatusAsync(ct);
+            bool posChanged;
+            lock (_gate)
+            {
+                posChanged = _scannerPosition != st.CurrentSlide;
+                _scannerPosition = st.CurrentSlide;
+            }
+            if (posChanged) RaiseChanged();
+
             int cur = st.ButtonState;
             if (cur != 0 && cur != _lastButtonState)
             {

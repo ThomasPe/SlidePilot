@@ -183,13 +183,17 @@ public partial class MainWindow : Window
             ? (paused ? System.Windows.Media.Color.FromRgb(180, 110, 15) : System.Windows.Media.Color.FromRgb(28, 128, 72))
             : System.Windows.Media.Color.FromRgb(75, 85, 99));
         BtnConnect.Visibility = s.DeviceConnected ? Visibility.Collapsed : Visibility.Visible;
-        ScannerPosText.Text = s.State != EngineState.Idle ? $"Aktiv: Fach {s.Position}/{s.Capacity}" : "";
+        ScannerPosText.Text = s.State != EngineState.Idle
+            ? $"Aktiv: Fach {s.Position}/{s.Capacity}"
+            : (s.DeviceConnected && s.ScannerPosition is { } scanPos ? $"Position: Fach {scanPos}" : "");
 
         BtnPrev.IsEnabled = !busy;
         BtnNext.IsEnabled = !busy;
         BtnGoto.IsEnabled = !busy;
         BtnReload.IsEnabled = !busy;
         BtnStartBatch.IsEnabled = s.State == EngineState.Idle;
+        BtnScanCurrent.IsEnabled = s.State == EngineState.Idle && s.DeviceConnected && _selectedOrderId is not null && _selectedMagNumber is not null;
+        UpdateScanCurrentTooltip(s);
         BtnPause.IsEnabled = busy;
         BtnStop.IsEnabled = s.State != EngineState.Idle;
 
@@ -416,6 +420,63 @@ public partial class MainWindow : Window
         }
     }
 
+    private async void OnScanCurrentSlide(object sender, RoutedEventArgs e)
+    {
+        if (_selectedOrderId is null || _selectedMagNumber is null)
+        {
+            ShowError("Kein Magazin gewählt", "Bitte zuerst links ein Magazin auswählen.");
+            return;
+        }
+        var order = _store.Find(_selectedOrderId);
+        var mag = order?.Magazine(_selectedMagNumber.Value);
+        if (order is null || mag is null) return;
+
+        var status = _engine.GetStatus();
+        int targetPos = ResolveSingleScanSlot(mag, status.ScannerPosition);
+        if (mag.Slide(targetPos).State == SlideState.Scanned)
+        {
+            var answer = System.Windows.MessageBox.Show(
+                $"Fach {targetPos:D3} in „{mag.Name}“ wurde bereits gescannt.\n\nAktuelles Dia im Scanner trotzdem als Fach {targetPos:D3} speichern und überschreiben?",
+                "Fach überschreiben?",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question);
+            if (answer != MessageBoxResult.Yes) return;
+        }
+
+        try
+        {
+            var scanSettings = ReadQuickStartSettings();
+            _lastLiveImageKey = null;
+            MainTabs.SelectedIndex = 0;
+            await _engine.ScanCurrentSlideAsync(order.Id, mag.Number, targetPos, scanSettings, keepIfEmpty: true);
+            RefreshAll();
+            RefreshReviewGrid();
+        }
+        catch (Exception ex)
+        {
+            ShowError("Einzelscan fehlgeschlagen", ex.Message);
+        }
+    }
+
+    private void UpdateScanCurrentTooltip(EngineStatus s)
+    {
+        if (_selectedOrderId is null || _selectedMagNumber is null)
+        {
+            BtnScanCurrent.ToolTip = "Bitte zuerst oben ein Magazin auswählen.";
+            return;
+        }
+        var mag = _store.Find(_selectedOrderId)?.Magazine(_selectedMagNumber.Value);
+        if (mag is null) return;
+        int targetPos = ResolveSingleScanSlot(mag, s.ScannerPosition);
+        BtnScanCurrent.ToolTip = $"Scannt das aktuell im Scanner stehende Dia (ohne Magazinvorschub) als Fach {targetPos:D3} in „{mag.Name}“.";
+    }
+
+    private static int ResolveSingleScanSlot(Magazine mag, int? scannerPos)
+    {
+        if (scannerPos is { } sp && sp >= 1 && sp <= mag.Capacity) return sp;
+        return mag.FirstOpenPosition() ?? 1;
+    }
+
     private void OnContinueSelectedMagazine(object sender, RoutedEventArgs e)
     {
         if (_selectedOrderId is null || _selectedMagNumber is null) return;
@@ -471,8 +532,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            var st = await _engine.DeviceCommandAsync(cmd);
-            ScannerPosText.Text = $"Fach {st.CurrentSlide}";
+            await _engine.DeviceCommandAsync(cmd);
         }
         catch (Exception ex)
         {
@@ -485,7 +545,10 @@ public partial class MainWindow : Window
         if (MagazineList.SelectedItem is not MagazineListItem item) return;
         _selectedOrderId = item.OrderId;
         _selectedMagNumber = item.Number;
-        BtnContinueMag.IsEnabled = item.CanContinue && _engine.GetStatus().State == EngineState.Idle;
+        var s = _engine.GetStatus();
+        BtnContinueMag.IsEnabled = item.CanContinue && s.State == EngineState.Idle;
+        BtnScanCurrent.IsEnabled = s.State == EngineState.Idle && s.DeviceConnected;
+        UpdateScanCurrentTooltip(s);
         RefreshReviewGrid();
     }
 
