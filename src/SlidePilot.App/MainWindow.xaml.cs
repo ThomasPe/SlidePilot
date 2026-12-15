@@ -29,6 +29,7 @@ public partial class MainWindow : Window
     private string? _selectedOrderId;
     private int? _selectedMagNumber;
     private int? _selectedSlidePos;
+    private int? _lastSyncedPos;
     private bool _refreshQueued;
 
     public MainWindow(
@@ -183,13 +184,19 @@ public partial class MainWindow : Window
             ? (paused ? System.Windows.Media.Color.FromRgb(180, 110, 15) : System.Windows.Media.Color.FromRgb(28, 128, 72))
             : System.Windows.Media.Color.FromRgb(75, 85, 99));
         BtnConnect.Visibility = s.DeviceConnected ? Visibility.Collapsed : Visibility.Visible;
-        ScannerPosText.Text = s.State != EngineState.Idle
-            ? $"Aktiv: Fach {s.Position}/{s.Capacity}"
-            : (s.DeviceConnected && s.ScannerPosition is { } scanPos ? $"Position: Fach {scanPos}" : "");
+
+        int? displayPos = s.State != EngineState.Idle ? s.Position : (s.DeviceConnected ? s.ScannerPosition : null);
+        if (displayPos is { } dp && dp != _lastSyncedPos && !GotoPosBox.IsKeyboardFocusWithin)
+        {
+            GotoPosBox.Text = dp.ToString();
+            _lastSyncedPos = dp;
+        }
 
         BtnPrev.IsEnabled = !busy;
         BtnNext.IsEnabled = !busy;
+        GotoPosBox.IsEnabled = !busy;
         BtnGoto.IsEnabled = !busy;
+        BtnSetPos.IsEnabled = !busy;
         BtnReload.IsEnabled = !busy;
         BtnStartBatch.IsEnabled = s.State == EngineState.Idle;
         BtnScanCurrent.IsEnabled = s.State == EngineState.Idle && s.DeviceConnected && _selectedOrderId is not null && _selectedMagNumber is not null;
@@ -524,7 +531,19 @@ public partial class MainWindow : Window
     private async void OnGotoSlide(object sender, RoutedEventArgs e)
     {
         if (!int.TryParse(GotoPosBox.Text, out int pos) || pos < 1) { ShowError("Ungültiges Fach", "Bitte eine Fachnummer ≥ 1 eingeben."); return; }
+        _lastSyncedPos = null;
         await RunDeviceCommand((d, ct) => d.GoToSlideAsync(pos, ct));
+    }
+
+    private async void OnSetPositionCounter(object sender, RoutedEventArgs e)
+    {
+        if (!int.TryParse(GotoPosBox.Text, out int pos) || pos is < 1 or > 200)
+        {
+            ShowError("Ungültiges Fach", "Bitte eine Fachnummer zwischen 1 und 200 eingeben (DigitDia 6000: 1–99).");
+            return;
+        }
+        _lastSyncedPos = null;
+        await RunDeviceCommand((d, ct) => d.SetPositionCounterAsync(pos, ct));
     }
 
     private void OnCalibrate(object sender, RoutedEventArgs e)

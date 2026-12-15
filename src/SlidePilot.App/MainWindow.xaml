@@ -21,8 +21,6 @@
                     <Border x:Name="DevicePill" CornerRadius="12" Padding="10,4" Background="#2A313A" VerticalAlignment="Center" Margin="0,0,10,0">
                         <TextBlock x:Name="DeviceStatusText" Text="Verbinde…" FontWeight="SemiBold" Foreground="White" FontSize="12" />
                     </Border>
-                    <TextBlock x:Name="ScannerPosText" Text="" FontWeight="SemiBold" VerticalAlignment="Center" Opacity="0.88" Margin="0,0,12,0"
-                               ToolTip="Aktuelle Fachposition laut Scanner (0xDD) – aktualisiert sich live bei Navigation und Hardware-Tasten" />
                 </StackPanel>
 
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
@@ -30,8 +28,10 @@
                     <Button x:Name="BtnPrev" Content="◀ Zurück" Click="OnPrevSlide" Padding="8,4" Margin="0,0,4,0" ToolTip="Ein Fach zurückfahren" />
                     <Button x:Name="BtnNext" Content="Vor ▶" Click="OnNextSlide" Padding="8,4" Margin="0,0,8,0" ToolTip="Ein Fach vorfahren" />
                     <TextBlock Text="Fach:" VerticalAlignment="Center" Opacity="0.8" Margin="0,0,4,0" />
-                    <TextBox x:Name="GotoPosBox" Width="82" VerticalContentAlignment="Center" Text="1" Margin="0,0,4,0" ToolTip="Ziel-Fachnummer (1–200)" />
-                    <Button x:Name="BtnGoto" Content="Gehe zu" Click="OnGotoSlide" Padding="8,4" Margin="0,0,6,0" ToolTip="Bewegt das Magazin physisch schrittweise zur angegebenen Fachnummer" />
+                    <TextBox x:Name="GotoPosBox" Width="82" VerticalContentAlignment="Center" Text="1" Margin="0,0,4,0"
+                             ToolTip="Zeigt die aktuelle Scanner-Position (0xDD). Zum Ändern neue Nummer eintippen und „Gehe zu“ (fahren) oder „Setzen“ (nur Zähler korrigieren) klicken." />
+                    <Button x:Name="BtnGoto" Content="Gehe zu" Click="OnGotoSlide" Padding="8,4" Margin="0,0,4,0" ToolTip="Bewegt das Magazin physisch schrittweise zur angegebenen Fachnummer" />
+                    <Button x:Name="BtnSetPos" Content="Setzen" Click="OnSetPositionCounter" Padding="8,4" Margin="0,0,6,0" ToolTip="Korrigiert nur den internen Zähler im Scanner (0xD1 0x80), ohne das Magazin zu bewegen (DigitDia 6000: 1–99)" />
                     <Button x:Name="BtnReload" Content="Neu laden" Click="OnReloadMagazine" Padding="8,4" Margin="0,0,6,0" ToolTip="Magazin neu einziehen / zurücksetzen" />
                     <Button x:Name="BtnCalibrate" Content="Kalibrieren" Click="OnCalibrate" Padding="8,4" Margin="0,0,10,0" ToolTip="Dunkel-/Weißabgleich vor dem nächsten Dia erzwingen" />
                     <Button Content="Einstellungen" Click="OnOpenSettings" Padding="10,4" />

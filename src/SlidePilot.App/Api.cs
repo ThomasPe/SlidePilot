@@ -217,6 +217,7 @@ public static class Api
         app.MapPost("/api/device/next", (ScanEngine engine) => TryAsync(() => engine.DeviceCommandAsync((d, ct) => d.NextSlideAsync(ct))));
         app.MapPost("/api/device/prev", (ScanEngine engine) => TryAsync(() => engine.DeviceCommandAsync((d, ct) => d.PreviousSlideAsync(ct))));
         app.MapPost("/api/device/goto", (int pos, ScanEngine engine) => TryAsync(() => engine.DeviceCommandAsync((d, ct) => d.GoToSlideAsync(pos, ct))));
+        app.MapPost("/api/device/set-position", (int pos, ScanEngine engine) => TryAsync(() => engine.DeviceCommandAsync((d, ct) => d.SetPositionCounterAsync(pos, ct))));
         app.MapPost("/api/device/reload", (ScanEngine engine) => TryAsync(() => engine.DeviceCommandAsync((d, ct) => d.ReloadMagazineAsync(ct))));
         app.MapPost("/api/device/calibrate", (ScanEngine engine) => Try(() =>
         {
