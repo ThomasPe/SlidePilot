@@ -603,13 +603,39 @@ public sealed class ScanEngine : IDisposable
             return false;
         }
 
+        int maxReported = dev.MaxReportedSlideIndex;
         var st = await StatusOrLostAsync(dev, ct);
-        if (st.CurrentSlide == pos) return false;
+
+        // Verified live on Reflecta DigitDia 6000 FW 1.16: 0xDD[2] saturates at 99 even when
+        // 0xD1 0x04 physically advances cleanly into slot 100+. Once above maxReported, rely on
+        // _assumedPosition plus SCSI transport success (mechanical jams still return 09/30/01).
+        if (pos > maxReported && st.CurrentSlide >= maxReported)
+        {
+            if (_assumedPosition == pos) return false;
+            if (_assumedPosition == pos - 1 || (_assumedPosition is null && st.CurrentSlide == pos - 1))
+            {
+                await dev.NextSlideAsync(ct);
+                st = await StatusOrLostAsync(dev, ct);
+                if (_options.TrustLastFrame && st.LastFrame && st.CurrentSlide < maxReported) return true;
+                _assumedPosition = pos;
+                return false;
+            }
+        }
+
+        if (st.CurrentSlide == pos)
+        {
+            _assumedPosition = pos;
+            return false;
+        }
         if (st.CurrentSlide == pos - 1) await dev.NextSlideAsync(ct);
         else await dev.GoToSlideAsync(pos, ct);
 
         st = await StatusOrLostAsync(dev, ct);
-        if (st.CurrentSlide == pos) return false;
+        if (st.CurrentSlide == pos || (pos > maxReported && st.CurrentSlide >= maxReported))
+        {
+            _assumedPosition = pos;
+            return false;
+        }
         if (_options.TrustLastFrame && st.LastFrame && st.CurrentSlide < pos) return true;
         throw new TransportException($"Der Scanner steht auf Fach {st.CurrentSlide} statt {pos}.");
     }

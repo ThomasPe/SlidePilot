@@ -405,6 +405,24 @@ public class EngineTests
         Assert.Equal(4, env.Engine.GetStatus().LastScannedPosition);
         Assert.Contains(4, env.Sim.JamAt); // Magazine did not move.
     }
+
+    [Fact]
+    public async Task SaturatedPositionCounter_LikeDigitDia6000AtSlot100_CompletesFullMagazineWithoutFalseJam()
+    {
+        using var env = new TestEnv();
+        // Mirrors real DigitDia 6000 FW 1.16 where 0xDD[2] saturates at 99 while physically advancing to slot 100+.
+        env.Sim.MaxReportedSlideIndex = 4;
+        env.Sim.MagazineCapacity = 6;
+        var (order, mag) = env.NewMagazine(capacity: 6);
+
+        env.Engine.StartMagazine(order.Id, mag.Number);
+        await env.WaitIdleAsync();
+
+        Assert.Equal(MagazineState.NeedsReview, mag.State);
+        Assert.Equal(6, mag.ScannedCount);
+        Assert.True(File.Exists(env.Store.JpegPath(order, mag, 5)));
+        Assert.True(File.Exists(env.Store.JpegPath(order, mag, 6)));
+    }
 }
 
 public class StorageTests

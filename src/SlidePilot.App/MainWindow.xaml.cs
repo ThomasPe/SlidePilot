@@ -473,7 +473,13 @@ public partial class MainWindow : Window
 
     private static int ResolveSingleScanSlot(Magazine mag, int? scannerPos)
     {
-        if (scannerPos is { } sp && sp >= 1 && sp <= mag.Capacity) return sp;
+        if (scannerPos is { } sp && sp >= 1 && sp <= mag.Capacity)
+        {
+            // DigitDia 6000 saturates 0xDD[2] at 99; if slot 99 is already scanned and slot 100+ is open, target the open slot.
+            if (sp >= 99 && mag.Slide(sp).State == SlideState.Scanned && mag.FirstOpenPosition() is { } open && open > sp)
+                return open;
+            return sp;
+        }
         return mag.FirstOpenPosition() ?? 1;
     }
 

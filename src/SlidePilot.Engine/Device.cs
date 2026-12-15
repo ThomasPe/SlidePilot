@@ -12,6 +12,8 @@ public interface IScannerDevice : IDisposable
 {
     string Name { get; }
     bool IsSimulator { get; }
+    /// <summary>Highest slide index the scanner firmware reports in 0xDD[2] before saturating (99 on DigitDia 6000).</summary>
+    int MaxReportedSlideIndex => 99;
     Task<DeviceStatus> GetStatusAsync(CancellationToken ct);
     Task NextSlideAsync(CancellationToken ct);
     Task PreviousSlideAsync(CancellationToken ct);
@@ -40,6 +42,7 @@ public sealed class PieScannerAdapter(PieScannerDevice device) : IScannerDevice
 {
     public string Name => device.Profile.DisplayName;
     public bool IsSimulator => device.IsMock;
+    public int MaxReportedSlideIndex => device.Profile.MaxReportedSlideIndex;
 
     public async Task<DeviceStatus> GetStatusAsync(CancellationToken ct) => Map(await device.GetStatusAsync(ct));
 
@@ -126,6 +129,8 @@ public sealed class SimulatorOptions
     public HashSet<int> DarkAt { get; } = [];
     /// <summary>Simulated physical scanner button state in 0xDD[0..1] (0 = none, 1 = SCAN, 2 = secondary).</summary>
     public ushort ButtonState { get; set; }
+    /// <summary>Maximum slide index reported by 0xDD[2] (default 99, matching real DigitDia 6000 FW 1.16).</summary>
+    public int MaxReportedSlideIndex { get; set; } = 99;
 }
 
 /// <summary>
@@ -141,12 +146,16 @@ public sealed class SimulatedScanner : IScannerDevice
     public SimulatedScanner(SimulatorOptions options, Action<string> log)
     {
         _options = options;
-        _transport = new MockDigitDiaTransport(magazineCapacity: options.MagazineCapacity);
+        _transport = new MockDigitDiaTransport(magazineCapacity: options.MagazineCapacity)
+        {
+            MaxReportedSlideIndex = options.MaxReportedSlideIndex
+        };
         _inner = new PieScannerAdapter(PieScannerDevice.InitializeFromTransport(_transport, skipDelays: true, log));
     }
 
     public string Name => "Simulator (DigitDia 6000)";
     public bool IsSimulator => true;
+    public int MaxReportedSlideIndex => _options.MaxReportedSlideIndex;
 
     public Task<DeviceStatus> GetStatusAsync(CancellationToken ct)
     {
