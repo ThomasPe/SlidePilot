@@ -22,6 +22,7 @@ string? line;
 while ((line = await Console.In.ReadLineAsync()) is not null)
 {
     if (string.IsNullOrWhiteSpace(line)) continue;
+    line = line.TrimStart('\uFEFF');
     JsonNode? req;
     try
     {
@@ -148,7 +149,8 @@ static JsonObject BuildToolList()
                   ("magazineNumber", "integer", "Magazine number"),
                   ("position", "integer", "Slide slot position (1..capacity)"),
                   ("action", "string", "One of: rescan, rotate, empty, redevelop"),
-                  ("delta", "integer", "Rotation delta in degrees for action='rotate' (e.g. 90 or -90)")),
+                  ("delta", "integer", "Clockwise rotation delta in degrees for action='rotate' (e.g. 90, -90, 180)"),
+                  ("autoRotated", "boolean", "For action='rotate': mark as auto-rotated so it can be reviewed or undone (default false)")),
             "orderId", "magazineNumber", "position", "action"),
         Tool("slidepilot_get_slide_preview", "Fetch a scanned slide's JPEG preview image for visual AI inspection (rotation, framing, dust, quality).",
             Props(("orderId", "string", "Batch/order ID"),
@@ -156,6 +158,40 @@ static JsonObject BuildToolList()
                   ("position", "integer", "Slide slot position"),
                   ("size", "string", "Optional: 'klein' (thumbnail, default) or 'vorschau' (larger preview)")),
             "orderId", "magazineNumber", "position"),
+        Tool("slidepilot_get_contact_sheet", "Fetch a labeled JPEG contact sheet grid (#001..#025) of a magazine page so you can inspect orientation of up to 25 slides in a single image.",
+            Props(("orderId", "string", "Batch/order ID"),
+                  ("magazineNumber", "integer", "Magazine number"),
+                  ("page", "integer", "1-based page number (default 1)"),
+                  ("perPage", "integer", "Slides per contact sheet page, 1..36 (default 25)")),
+            "orderId", "magazineNumber"),
+        Tool("slidepilot_rotate_batch", "Rotate multiple slides in a magazine in one call (ideal after inspecting a contact sheet). Marks slides as auto-rotated by default so the user can verify or undo them.",
+            new JsonObject
+            {
+                ["orderId"] = new JsonObject { ["type"] = "string", ["description"] = "Batch/order ID" },
+                ["magazineNumber"] = new JsonObject { ["type"] = "integer", ["description"] = "Magazine number" },
+                ["autoRotated"] = new JsonObject { ["type"] = "boolean", ["description"] = "Mark rotated slides as auto-rotated for Review tab undo (default true)" },
+                ["items"] = new JsonObject
+                {
+                    ["type"] = "array",
+                    ["description"] = "List of { position, delta } clockwise rotations (delta: 90, 180, 270, or -90)",
+                    ["items"] = new JsonObject
+                    {
+                        ["type"] = "object",
+                        ["properties"] = new JsonObject
+                        {
+                            ["position"] = new JsonObject { ["type"] = "integer", ["description"] = "1-based slide slot number" },
+                            ["delta"] = new JsonObject { ["type"] = "integer", ["description"] = "Clockwise degrees: 90, 180, 270, or -90" }
+                        },
+                        ["required"] = new JsonArray { "position", "delta" }
+                    }
+                }
+            },
+            "orderId", "magazineNumber", "items"),
+        Tool("slidepilot_undo_auto_rotate", "Undo automatic/AI rotation on a single slide (if position is given) or on all auto-rotated slides in a magazine.",
+            Props(("orderId", "string", "Batch/order ID"),
+                  ("magazineNumber", "integer", "Magazine number"),
+                  ("position", "integer", "Optional 1-based slide slot; omit to revert all auto-rotated slides in the magazine")),
+            "orderId", "magazineNumber"),
         Tool("slidepilot_log", "Read recent SlidePilot engine and hardware log entries.",
             Props(("lines", "integer", "Number of log lines to return (default 50, max 500)")))
     };
@@ -233,11 +269,73 @@ static async Task<JsonObject> HandleToolCallAsync(HttpClient http, JsonObject? p
                 string path = action switch
                 {
                     "rescan" => $"api/orders/{oid}/magazines/{mag}/slides/{pos}/rescan",
-                    "rotate" => $"api/orders/{oid}/magazines/{mag}/slides/{pos}/rotate?delta={OptInt(a, "delta") ?? 90}",
+                    "rotate" => $"api/orders/{oid}/magazines/{mag}/slides/{pos}/rotate?delta={OptInt(a, "delta") ?? 90}&autoRotated={(OptBool(a, "autoRotated") == true ? "true" : "false")}",
                     "empty" => $"api/orders/{oid}/magazines/{mag}/slides/{pos}/empty",
                     "redevelop" => $"api/orders/{oid}/magazines/{mag}/slides/{pos}/redevelop",
                     _ => throw new ArgumentException($"Unknown slide action '{action}'.")
                 };
+                return TextResult(await PostTextAsync(http, path));
+            }
+
+            case "slidepilot_get_contact_sheet":
+            {
+                string oid = NeedStr(a, "orderId");
+                int mag = NeedInt(a, "magazineNumber");
+                int page = OptInt(a, "page") ?? 1;
+                int perPage = OptInt(a, "perPage") ?? 25;
+                using var resp = await http.GetAsync($"api/orders/{oid}/magazines/{mag}/contact-sheet?page={page}&perPage={perPage}");
+                if (!resp.IsSuccessStatusCode)
+                {
+                    string err = await resp.Content.ReadAsStringAsync();
+                    return ErrorResult(ExtractError(err, (int)resp.StatusCode));
+                }
+                byte[] bytes = await resp.Content.ReadAsByteArrayAsync();
+                string pCur = Header(resp, "X-Page") ?? page.ToString();
+                string pTot = Header(resp, "X-Total-Pages") ?? "?";
+                string pFirst = Header(resp, "X-First-Position") ?? "?";
+                string pLast = Header(resp, "X-Last-Position") ?? "?";
+                string scanned = Header(resp, "X-Scanned-Positions") ?? "";
+                return new JsonObject
+                {
+                    ["content"] = new JsonArray
+                    {
+                        new JsonObject
+                        {
+                            ["type"] = "text",
+                            ["text"] = $"Contact sheet page {pCur}/{pTot}: slots #{pFirst}–#{pLast} (scanned: {(string.IsNullOrEmpty(scanned) ? "none" : scanned)})."
+                        },
+                        new JsonObject
+                        {
+                            ["type"] = "image",
+                            ["data"] = Convert.ToBase64String(bytes),
+                            ["mimeType"] = "image/jpeg"
+                        }
+                    }
+                };
+            }
+
+            case "slidepilot_rotate_batch":
+            {
+                string oid = NeedStr(a, "orderId");
+                int mag = NeedInt(a, "magazineNumber");
+                bool autoRotated = OptBool(a, "autoRotated") ?? true;
+                if (a["items"] is not JsonArray arr)
+                    throw new ArgumentException("Missing required array parameter 'items'.");
+                var items = new List<object>();
+                foreach (var node in arr)
+                {
+                    if (node is not JsonObject itemObj) continue;
+                    items.Add(new { position = NeedInt(itemObj, "position"), delta = NeedInt(itemObj, "delta") });
+                }
+                return TextResult(await PostTextAsync(http, $"api/orders/{oid}/magazines/{mag}/slides/rotate-batch", new { items, autoRotated }));
+            }
+
+            case "slidepilot_undo_auto_rotate":
+            {
+                string oid = NeedStr(a, "orderId");
+                int mag = NeedInt(a, "magazineNumber");
+                int? pos = OptInt(a, "position");
+                string path = $"api/orders/{oid}/magazines/{mag}/slides/undo-auto-rotate" + (pos is not null ? $"?position={pos.Value}" : "");
                 return TextResult(await PostTextAsync(http, path));
             }
 
@@ -375,6 +473,9 @@ static int? OptInt(JsonObject a, string key) =>
 
 static bool? OptBool(JsonObject a, string key) =>
     a[key] is JsonValue v && v.TryGetValue<bool>(out var b) ? b : null;
+
+static string? Header(HttpResponseMessage resp, string name) =>
+    resp.Headers.TryGetValues(name, out var vals) ? vals.FirstOrDefault() : null;
 
 static string? GetArg(string[] a, string name)
 {

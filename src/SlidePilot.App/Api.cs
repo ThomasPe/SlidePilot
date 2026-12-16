@@ -1,5 +1,6 @@
 using System.IO;
 using SlidePilot.Engine;
+using SlidePilot.Engine.Imaging;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 
@@ -14,6 +15,7 @@ public sealed record StatusDto(
 
 public sealed record NewOrderRequest(string Customer, int? Dpi);
 public sealed record NewMagazineRequest(string Name, int Capacity);
+public sealed record RotateBatchRequest(List<SlideRotationItem> Items, bool AutoRotated = false);
 
 public sealed record StartBatchRequest(
     string? Name,
@@ -92,6 +94,7 @@ public static class Api
                 Scanned = m.ScannedCount,
                 Empty = m.EmptyCount,
                 Failed = m.FailedCount,
+                AutoRotated = m.AutoRotatedCount,
                 Dpi = o.Settings.Dpi,
                 Dust = o.Settings.Dust.ToString(),
                 Folder = store.MagazineDir(o, m),
@@ -165,6 +168,8 @@ public static class Api
                 sl.Position,
                 State = sl.State.ToString(),
                 sl.Rotation,
+                sl.AutoRotated,
+                sl.AutoRotatedFrom,
                 sl.Flags,
                 sl.Error,
                 sl.HasRaw,
@@ -185,14 +190,38 @@ public static class Api
                 await engine.ScanCurrentSlideAsync(id, number, position, keepIfEmpty: keepIfEmpty ?? true);
                 return new { ok = true };
             }));
-        app.MapPost("/api/orders/{id}/magazines/{number:int}/slides/{position:int}/rotate",
-            (string id, int number, int position, int? delta, OrderStore store, ScanEngine engine) => TryAsync(async () =>
+        app.MapGet("/api/orders/{id}/magazines/{number:int}/contact-sheet",
+            (string id, int number, int? page, int? perPage, int? cellSize, OrderStore store, HttpResponse response) =>
             {
-                var order = store.Find(id) ?? throw new ArgumentException("Stapel nicht gefunden.");
-                var mag = order.Magazine(number) ?? throw new ArgumentException("Magazin nicht gefunden.");
-                var rec = mag.Slide(position);
-                int next = ((rec.Rotation + (delta ?? 90)) % 360 + 360) % 360;
-                await engine.RedevelopAsync(id, number, position, next);
+                var order = store.Find(id);
+                var mag = order?.Magazine(number);
+                if (order is null || mag is null) return Results.NotFound(new { error = "Magazin nicht gefunden." });
+                var sheet = ContactSheetRenderer.Render(store, order, mag, page ?? 1, perPage ?? ContactSheetRenderer.DefaultPerPage, cellSize ?? 220);
+                response.Headers["X-Page"] = sheet.Page.ToString();
+                response.Headers["X-Total-Pages"] = sheet.TotalPages.ToString();
+                response.Headers["X-First-Position"] = sheet.FirstPosition.ToString();
+                response.Headers["X-Last-Position"] = sheet.LastPosition.ToString();
+                response.Headers["X-Scanned-Positions"] = string.Join(",", sheet.ScannedPositions);
+                return Results.File(sheet.JpegBytes, "image/jpeg");
+            });
+        app.MapPost("/api/orders/{id}/magazines/{number:int}/slides/rotate-batch",
+            (string id, int number, RotateBatchRequest req, ScanEngine engine) => TryAsync(async () =>
+            {
+                if (req.Items is null || req.Items.Count == 0)
+                    return new { ok = true, rotated = 0, positions = Array.Empty<int>() };
+                var res = await engine.RotateBatchAsync(id, number, req.Items, req.AutoRotated);
+                return new { ok = true, rotated = res.RotatedCount, positions = res.Positions.ToArray() };
+            }));
+        app.MapPost("/api/orders/{id}/magazines/{number:int}/slides/undo-auto-rotate",
+            (string id, int number, int? position, ScanEngine engine) => TryAsync(async () =>
+            {
+                var res = await engine.UndoAutoRotationAsync(id, number, position);
+                return new { ok = true, reverted = res.RotatedCount, positions = res.Positions.ToArray() };
+            }));
+        app.MapPost("/api/orders/{id}/magazines/{number:int}/slides/{position:int}/rotate",
+            (string id, int number, int position, int? delta, bool? autoRotated, ScanEngine engine) => TryAsync(async () =>
+            {
+                int next = await engine.RotateSlideAsync(id, number, position, delta ?? 90, autoRotated ?? false);
                 return new { ok = true, rotation = next };
             }));
         app.MapPost("/api/orders/{id}/magazines/{number:int}/slides/{position:int}/empty",

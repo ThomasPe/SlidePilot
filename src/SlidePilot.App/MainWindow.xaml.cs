@@ -366,6 +366,7 @@ public partial class MainWindow : Window
         var mag = order?.Magazine(_selectedMagNumber.Value);
         if (order is null || mag is null) return;
 
+        int? keepSlidePos = _selectedSlidePos;
         string dustLabel = order.Settings.Dust switch
         {
             DustLevel.Off => Loc.Get("DustOff"),
@@ -373,7 +374,11 @@ public partial class MainWindow : Window
             _ => Loc.Get("DustNormal")
         };
         ReviewHeaderTitle.Text = Loc.Fmt("ReviewHeaderTitleFmt", mag.Name, order.Settings.Dpi, dustLabel);
-        ReviewHeaderStats.Text = Loc.Fmt("ReviewHeaderStatsFmt", mag.ScannedCount, mag.EmptyCount, mag.FailedCount, FormatState(mag.State));
+        string autoStat = mag.AutoRotatedCount > 0 ? Loc.Fmt("ReviewAutoRotatedStatFmt", mag.AutoRotatedCount) : "";
+        ReviewHeaderStats.Text = Loc.Fmt("ReviewHeaderStatsFmt", mag.ScannedCount, mag.EmptyCount, mag.FailedCount, FormatState(mag.State)) + autoStat;
+        BtnUndoAutoRotAll.Visibility = mag.AutoRotatedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (mag.AutoRotatedCount > 0)
+            BtnUndoAutoRotAll.Content = Loc.Fmt("BtnUndoAutoRotateAllFmt", mag.AutoRotatedCount);
         BtnMarkReviewed.IsEnabled = mag.State is MagazineState.NeedsReview or MagazineState.Done;
         BtnMarkReviewed.Content = mag.State == MagazineState.Done ? Loc.Get("BtnUnmarkReviewed") : Loc.Get("BtnMarkReviewed");
 
@@ -391,11 +396,18 @@ public partial class MainWindow : Window
                 SlideState.Pending => Loc.Get("SlidePending"),
                 _ => ""
             };
-            string flag = rec.Flags.Count > 0 ? "⚠" : "";
+            string flag = (rec.AutoRotated, rec.Flags.Count > 0) switch
+            {
+                (true, true) => "↻ auto ⚠",
+                (true, false) => "↻ auto",
+                (false, true) => "⚠",
+                _ => ""
+            };
             var border = rec.State switch
             {
                 SlideState.Failed => new SolidColorBrush(System.Windows.Media.Color.FromRgb(220, 68, 55)),
                 SlideState.Empty => new SolidColorBrush(System.Windows.Media.Color.FromRgb(75, 85, 99)),
+                _ when rec.AutoRotated => new SolidColorBrush(System.Windows.Media.Color.FromRgb(56, 189, 248)),
                 _ when rec.Flags.Count > 0 => new SolidColorBrush(System.Windows.Media.Color.FromRgb(234, 179, 8)),
                 _ => new SolidColorBrush(System.Windows.Media.Color.FromRgb(45, 55, 72))
             };
@@ -403,6 +415,10 @@ public partial class MainWindow : Window
             tiles.Add(new SlideTileItem(p, $"#{p:D3}", center, flag, thumb, border));
         }
         SlideGrid.ItemsSource = tiles;
+        if (keepSlidePos is { } sp && sp >= 1 && sp <= tiles.Count)
+        {
+            SlideGrid.SelectedIndex = sp - 1;
+        }
     }
 
     private void RefreshLog()
@@ -664,6 +680,8 @@ public partial class MainWindow : Window
     private void OnMagazineSelected(object sender, SelectionChangedEventArgs e)
     {
         if (MagazineList.SelectedItem is not MagazineListItem item) return;
+        if (_selectedOrderId != item.OrderId || _selectedMagNumber != item.Number)
+            _selectedSlidePos = null;
         _selectedOrderId = item.OrderId;
         _selectedMagNumber = item.Number;
         var s = _engine.GetStatus();
@@ -686,6 +704,7 @@ public partial class MainWindow : Window
             ? LoadBitmapSafe(_store.PreviewPath(order, mag, tile.Position), decodeWidth: 600)
             : null;
         string flags = rec.Flags.Count > 0 ? Loc.Fmt("InspectFlagsFmt", string.Join(", ", rec.Flags)) : "";
+        string autoNote = rec.AutoRotated ? Loc.Fmt("InspectAutoRotatedFmt", rec.AutoRotatedFrom ?? 0) : "";
         string err = !string.IsNullOrWhiteSpace(rec.Error) ? Loc.Fmt("InspectErrorFmt", rec.Error) : "";
         string slideState = rec.State switch
         {
@@ -694,27 +713,65 @@ public partial class MainWindow : Window
             SlideState.Pending => Loc.Get("SlidePending"),
             _ => rec.State.ToString()
         };
-        InspectInfoText.Text = Loc.Fmt("InspectInfoFmt", tile.Position, slideState, rec.Rotation) + flags + err;
+        InspectInfoText.Text = Loc.Fmt("InspectInfoFmt", tile.Position, slideState, rec.Rotation) + autoNote + flags + err;
 
         bool idle = _engine.GetStatus().State == EngineState.Idle;
-        bool hasImage = rec.State == SlideState.Scanned && rec.HasRaw;
+        bool hasImage = rec.State == SlideState.Scanned;
         BtnRotLeft.IsEnabled = hasImage;
+        BtnRot180.IsEnabled = hasImage;
         BtnRotRight.IsEnabled = hasImage;
+        BtnUndoAutoRotSlide.Visibility = hasImage && rec.AutoRotated ? Visibility.Visible : Visibility.Collapsed;
         BtnRescan.IsEnabled = idle;
         BtnMarkEmpty.IsEnabled = idle;
     }
 
+    private async void OnSlideGridKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers != ModifierKeys.None || _selectedSlidePos is null) return;
+        switch (e.Key)
+        {
+            case Key.L:
+                if (BtnRotLeft.IsEnabled) { e.Handled = true; await RotateSelected(-90); }
+                break;
+            case Key.R:
+                if (BtnRotRight.IsEnabled) { e.Handled = true; await RotateSelected(90); }
+                break;
+            case Key.F:
+            case Key.U:
+                if (BtnRot180.IsEnabled) { e.Handled = true; await RotateSelected(180); }
+                break;
+            case Key.Z:
+                if (BtnUndoAutoRotSlide.Visibility == Visibility.Visible) { e.Handled = true; await UndoAutoRotateAsync(_selectedSlidePos); }
+                break;
+            case Key.Delete:
+                if (BtnMarkEmpty.IsEnabled) { e.Handled = true; OnMarkEmptySlide(this, new RoutedEventArgs()); }
+                break;
+        }
+    }
+
     private async void OnRotateLeft(object sender, RoutedEventArgs e) => await RotateSelected(-90);
+    private async void OnRotate180(object sender, RoutedEventArgs e) => await RotateSelected(180);
     private async void OnRotateRight(object sender, RoutedEventArgs e) => await RotateSelected(90);
+    private async void OnUndoAutoRotateSlide(object sender, RoutedEventArgs e) => await UndoAutoRotateAsync(_selectedSlidePos);
+    private async void OnUndoAutoRotateAll(object sender, RoutedEventArgs e) => await UndoAutoRotateAsync(null);
 
     private async Task RotateSelected(int delta)
     {
         if (_selectedOrderId is null || _selectedMagNumber is null || _selectedSlidePos is null) return;
         try
         {
-            var order = _store.Find(_selectedOrderId)!;
-            var rec = order.Magazine(_selectedMagNumber.Value)!.Slide(_selectedSlidePos.Value);
-            await _engine.RedevelopAsync(_selectedOrderId, _selectedMagNumber.Value, _selectedSlidePos.Value, rec.Rotation + delta);
+            await _engine.RotateSlideAsync(_selectedOrderId, _selectedMagNumber.Value, _selectedSlidePos.Value, delta);
+            RefreshReviewGrid();
+        }
+        catch (Exception ex) { ShowError(Loc.Get("ErrRotateFailed"), ex.Message); }
+    }
+
+    private async Task UndoAutoRotateAsync(int? position)
+    {
+        if (_selectedOrderId is null || _selectedMagNumber is null) return;
+        try
+        {
+            await _engine.UndoAutoRotationAsync(_selectedOrderId, _selectedMagNumber.Value, position);
             RefreshReviewGrid();
         }
         catch (Exception ex) { ShowError(Loc.Get("ErrRotateFailed"), ex.Message); }

@@ -142,6 +142,19 @@ try
         case "rescan":
             return Ok(await Post($"api/orders/{await OrderId(Need(1, "ID"))}/magazines/{int.Parse(Need(2, "No"))}/slides/{int.Parse(Need(3, "Slot"))}/rescan"), S("MsgRescanned"));
 
+        case "rotate":
+        {
+            var res = await Post($"api/orders/{await OrderId(Need(1, "ID"))}/magazines/{int.Parse(Need(2, "No"))}/slides/{int.Parse(Need(3, "Slot"))}/rotate?delta={int.Parse(Need(4, "Delta"))}");
+            return Ok(res, F("MsgRotatedFmt", res.GetProperty("rotation").GetInt32()));
+        }
+
+        case "undo-auto-rotate":
+        {
+            string posQ = Arg(3) is { } p ? $"?position={int.Parse(p)}" : "";
+            var res = await Post($"api/orders/{await OrderId(Need(1, "ID"))}/magazines/{int.Parse(Need(2, "No"))}/slides/undo-auto-rotate{posQ}");
+            return Ok(res, F("MsgUndoAutoRotateFmt", res.GetProperty("reverted").GetInt32()));
+        }
+
         case "device":
         {
             string cmd = Need(1, "Command");

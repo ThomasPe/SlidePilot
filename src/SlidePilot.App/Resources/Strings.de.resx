@@ -112,7 +112,16 @@
   <data name="InspectErrorFmt" xml:space="preserve"><value>
 Fehler: {0}</value></data>
   <data name="BtnRotLeft" xml:space="preserve"><value>↺ 90° links</value></data>
+  <data name="BtnRot180" xml:space="preserve"><value>↻ 180°</value></data>
   <data name="BtnRotRight" xml:space="preserve"><value>↻ 90° rechts</value></data>
+  <data name="TipRotLeft" xml:space="preserve"><value>90° gegen den Uhrzeigersinn drehen (Taste: L)</value></data>
+  <data name="TipRot180" xml:space="preserve"><value>Um 180° drehen (Taste: F)</value></data>
+  <data name="TipRotRight" xml:space="preserve"><value>90° im Uhrzeigersinn drehen (Taste: R)</value></data>
+  <data name="BtnUndoAutoRotateSlide" xml:space="preserve"><value>Auto-Drehung rückgängig</value></data>
+  <data name="BtnUndoAutoRotateAllFmt" xml:space="preserve"><value>Auto-Drehung rückgängig ({0})</value></data>
+  <data name="ReviewAutoRotatedStatFmt" xml:space="preserve"><value> · {0} auto-gedreht</value></data>
+  <data name="InspectAutoRotatedFmt" xml:space="preserve"><value> · auto-gedreht (vorher {0}°)</value></data>
+  <data name="ReviewShortcutsHint" xml:space="preserve"><value>Tasten: L = −90° · R = +90° · F = 180° · Z = Auto rückgängig</value></data>
   <data name="BtnRescan" xml:space="preserve"><value>Nachscannen</value></data>
   <data name="BtnMarkEmpty" xml:space="preserve"><value>Als leer markieren</value></data>
   <data name="BtnOpenLogFolder" xml:space="preserve"><value>Protokoll-Ordner öffnen</value></data>

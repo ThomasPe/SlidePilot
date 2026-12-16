@@ -366,11 +366,168 @@ public sealed class ScanEngine : IDisposable
         await Task.Run(() =>
         {
             var image = TiffReader.ReadSlide(_store.RawPath(order, mag, position), _store.InfraredPath(order, mag, position), position);
-            if (rotation is not null) rec.Rotation = ((rotation.Value % 360) + 360) % 360;
+            if (rotation is not null)
+            {
+                rec.Rotation = ((rotation.Value % 360) + 360) % 360;
+                rec.AutoRotated = false;
+                rec.AutoRotatedFrom = null;
+            }
             WriteDeveloped(order, mag, rec, image, settings);
         });
         _store.Save(order);
         RaiseChanged();
+    }
+
+    /// <summary>
+    /// Rotates a scanned slide clockwise by <paramref name="deltaDegrees"/> (multiple of 90).
+    /// Redevelops losslessly from the 16-bit raw TIFF when <see cref="SlideRecord.HasRaw"/> is true;
+    /// otherwise falls back to rotating the saved JPEG and regenerating its preview and thumbnail.
+    /// </summary>
+    public async Task<int> RotateSlideAsync(string orderId, int magazineNumber, int position, int deltaDegrees, bool autoRotated = false)
+    {
+        var order = _store.Find(orderId) ?? throw new ArgumentException("Auftrag nicht gefunden.");
+        var mag = order.Magazine(magazineNumber) ?? throw new ArgumentException("Magazin nicht gefunden.");
+        if (position < 1 || position > mag.Capacity) throw new ArgumentException($"Ungültige Fachnummer {position}.");
+        var rec = mag.Slide(position);
+        if (rec.State != SlideState.Scanned) throw new InvalidOperationException("Dieses Fach hat kein Bild.");
+
+        int delta = NormalizeRightAngle(deltaDegrees);
+        if (delta == 0) return rec.Rotation;
+
+        int next = (rec.Rotation + delta) % 360;
+        if (autoRotated)
+        {
+            if (!rec.AutoRotated) rec.AutoRotatedFrom = rec.Rotation;
+            rec.AutoRotated = true;
+        }
+        else
+        {
+            rec.AutoRotated = false;
+            rec.AutoRotatedFrom = null;
+        }
+
+        await ApplyRotationAsync(order, mag, rec, delta, next);
+        _store.Save(order);
+        RaiseChanged();
+        return rec.Rotation;
+    }
+
+    /// <summary>Rotates multiple slides in a single batch (used by MCP/AI and local auto-orientation passes).</summary>
+    public async Task<BatchRotateResult> RotateBatchAsync(
+        string orderId, int magazineNumber, IReadOnlyList<SlideRotationItem> items, bool autoRotated = false)
+    {
+        var order = _store.Find(orderId) ?? throw new ArgumentException("Auftrag nicht gefunden.");
+        var mag = order.Magazine(magazineNumber) ?? throw new ArgumentException("Magazin nicht gefunden.");
+        var rotated = new List<int>();
+
+        foreach (var item in items)
+        {
+            if (item.Position < 1 || item.Position > mag.Capacity)
+                throw new ArgumentException($"Ungültige Fachnummer {item.Position}.");
+            var rec = mag.Slide(item.Position);
+            if (rec.State != SlideState.Scanned) continue;
+
+            int delta = NormalizeRightAngle(item.Delta);
+            if (delta == 0) continue;
+
+            int next = (rec.Rotation + delta) % 360;
+            if (autoRotated)
+            {
+                if (!rec.AutoRotated) rec.AutoRotatedFrom = rec.Rotation;
+                rec.AutoRotated = true;
+            }
+            else
+            {
+                rec.AutoRotated = false;
+                rec.AutoRotatedFrom = null;
+            }
+
+            await ApplyRotationAsync(order, mag, rec, delta, next);
+            rotated.Add(item.Position);
+            _store.Save(order);
+        }
+
+        if (rotated.Count > 0)
+        {
+            _log.Add($"Batch-Drehung ({mag.Name}): {rotated.Count} Dias{(autoRotated ? " (auto)" : "")}.");
+            RaiseChanged();
+        }
+        return new BatchRotateResult(rotated.Count, rotated);
+    }
+
+    /// <summary>Reverts auto-rotation for one slide (if <paramref name="position"/> is set) or the whole magazine.</summary>
+    public async Task<BatchRotateResult> UndoAutoRotationAsync(string orderId, int magazineNumber, int? position = null)
+    {
+        var order = _store.Find(orderId) ?? throw new ArgumentException("Auftrag nicht gefunden.");
+        var mag = order.Magazine(magazineNumber) ?? throw new ArgumentException("Magazin nicht gefunden.");
+
+        IEnumerable<SlideRecord> targets = position is { } p
+            ? (p >= 1 && p <= mag.Capacity ? [mag.Slide(p)] : throw new ArgumentException($"Ungültige Fachnummer {p}."))
+            : mag.Slides.Where(s => s.State == SlideState.Scanned && s.AutoRotated);
+
+        var reverted = new List<int>();
+        foreach (var rec in targets.ToList())
+        {
+            if (rec.State != SlideState.Scanned || !rec.AutoRotated) continue;
+            int targetRot = ((rec.AutoRotatedFrom ?? 0) % 360 + 360) % 360;
+            int delta = ((targetRot - rec.Rotation) % 360 + 360) % 360;
+            rec.AutoRotated = false;
+            rec.AutoRotatedFrom = null;
+            if (delta != 0)
+            {
+                await ApplyRotationAsync(order, mag, rec, delta, targetRot);
+            }
+            reverted.Add(rec.Position);
+            _store.Save(order);
+        }
+
+        if (reverted.Count > 0)
+        {
+            _log.Add($"Auto-Drehung rückgängig ({mag.Name}): {reverted.Count} Dias.");
+            RaiseChanged();
+        }
+        return new BatchRotateResult(reverted.Count, reverted);
+    }
+
+    private async Task ApplyRotationAsync(Order order, Magazine mag, SlideRecord rec, int delta, int nextRotation)
+    {
+        var settings = (rec.Settings ?? order.Settings).Clone();
+        string rawPath = _store.RawPath(order, mag, rec.Position);
+        if (rec.HasRaw && File.Exists(rawPath))
+        {
+            await Task.Run(() =>
+            {
+                var image = TiffReader.ReadSlide(rawPath, _store.InfraredPath(order, mag, rec.Position), rec.Position);
+                rec.Rotation = nextRotation;
+                WriteDeveloped(order, mag, rec, image, settings);
+            });
+            return;
+        }
+
+        string jpegPath = _store.JpegPath(order, mag, rec.Position);
+        if (!File.Exists(jpegPath))
+            throw new InvalidOperationException("Weder Rohdatei noch JPEG für dieses Dia gefunden.");
+
+        await Task.Run(() =>
+        {
+            var decoded = JpegDecoder.Load(jpegPath);
+            var rotated = ImageOps.Rotate(decoded.Image, delta);
+            Directory.CreateDirectory(_store.MagazineDir(order, mag));
+            Directory.CreateDirectory(_store.PreviewDir(order, mag));
+            JpegEncoder.Save(jpegPath, rotated, settings.JpegQuality, decoded.Dpi > 0 ? decoded.Dpi : settings.Dpi, settings.JpegSubsampling);
+            var preview = ImageOps.Downscale(rotated, _options.PreviewSide);
+            JpegEncoder.Save(_store.PreviewPath(order, mag, rec.Position), preview, 85, 96, JpegSubsampling.Yuv420);
+            JpegEncoder.Save(_store.ThumbPath(order, mag, rec.Position), ImageOps.Downscale(preview, _options.ThumbSide), 80, 96, JpegSubsampling.Yuv420);
+            rec.Rotation = nextRotation;
+        });
+    }
+
+    private static int NormalizeRightAngle(int degrees)
+    {
+        int n = ((degrees % 360) + 360) % 360;
+        if (n is not (0 or 90 or 180 or 270))
+            throw new ArgumentException($"Drehwinkel muss ein Vielfaches von 90° sein (erhalten: {degrees}°).");
+        return n;
     }
 
     public void MarkEmpty(string orderId, int magazineNumber, int position)
@@ -382,6 +539,8 @@ public sealed class ScanEngine : IDisposable
         rec.State = SlideState.Empty;
         rec.Flags = [];
         rec.Error = null;
+        rec.AutoRotated = false;
+        rec.AutoRotatedFrom = null;
         rec.HasRaw = rec.HasInfrared = false;
         _store.Save(order);
         RaiseChanged();
@@ -786,6 +945,8 @@ public sealed class ScanEngine : IDisposable
         _store.DeleteSlideFiles(order, mag, rec.Position);
         rec.ScannedAt = DateTimeOffset.Now;
         rec.Error = null;
+        rec.AutoRotated = false;
+        rec.AutoRotatedFrom = null;
 
         if (analysis.IsEmpty && !keepIfEmpty)
         {

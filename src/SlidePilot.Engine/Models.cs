@@ -82,6 +82,10 @@ public sealed class SlideRecord
     public double DurationSeconds { get; set; }
     /// <summary>Clockwise rotation applied during development: 0, 90, 180 or 270.</summary>
     public int Rotation { get; set; }
+    /// <summary>True if the current rotation was applied by an automatic / AI orientation pass.</summary>
+    public bool AutoRotated { get; set; }
+    /// <summary>Original rotation before the first auto-rotation, used for one-click undo.</summary>
+    public int? AutoRotatedFrom { get; set; }
     public bool HasRaw { get; set; }
     public bool HasInfrared { get; set; }
     /// <summary>Review hints, e.g. "dunkel".</summary>
@@ -118,6 +122,7 @@ public sealed class Magazine
     [JsonIgnore] public int FailedCount => Slides.Count(s => s.State == SlideState.Failed && s.Position <= EffectiveCount);
     [JsonIgnore] public int HandledCount => Slides.Count(s => s.State != SlideState.Pending && s.Position <= EffectiveCount);
     [JsonIgnore] public int FlaggedCount => Slides.Count(s => s.State == SlideState.Scanned && s.Flags.Count > 0);
+    [JsonIgnore] public int AutoRotatedCount => Slides.Count(s => s.State == SlideState.Scanned && s.AutoRotated);
 
     /// <summary>First position that still needs a scan, or null when the magazine is complete.</summary>
     public int? FirstOpenPosition()

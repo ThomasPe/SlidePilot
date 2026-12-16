@@ -112,7 +112,16 @@
   <data name="InspectErrorFmt" xml:space="preserve"><value>
 Error: {0}</value></data>
   <data name="BtnRotLeft" xml:space="preserve"><value>↺ 90° left</value></data>
+  <data name="BtnRot180" xml:space="preserve"><value>↻ 180°</value></data>
   <data name="BtnRotRight" xml:space="preserve"><value>↻ 90° right</value></data>
+  <data name="TipRotLeft" xml:space="preserve"><value>Rotate 90° counter-clockwise (shortcut: L)</value></data>
+  <data name="TipRot180" xml:space="preserve"><value>Rotate 180° (shortcut: F)</value></data>
+  <data name="TipRotRight" xml:space="preserve"><value>Rotate 90° clockwise (shortcut: R)</value></data>
+  <data name="BtnUndoAutoRotateSlide" xml:space="preserve"><value>Undo auto-rotation</value></data>
+  <data name="BtnUndoAutoRotateAllFmt" xml:space="preserve"><value>Undo auto-rotate ({0})</value></data>
+  <data name="ReviewAutoRotatedStatFmt" xml:space="preserve"><value> · {0} auto-rotated</value></data>
+  <data name="InspectAutoRotatedFmt" xml:space="preserve"><value> · auto-rotated (was {0}°)</value></data>
+  <data name="ReviewShortcutsHint" xml:space="preserve"><value>Shortcuts: L = −90° · R = +90° · F = 180° · Z = undo auto</value></data>
   <data name="BtnRescan" xml:space="preserve"><value>Rescan</value></data>
   <data name="BtnMarkEmpty" xml:space="preserve"><value>Mark empty</value></data>
   <data name="BtnOpenLogFolder" xml:space="preserve"><value>Open log folder</value></data>
