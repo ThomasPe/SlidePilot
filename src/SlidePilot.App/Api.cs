@@ -6,12 +6,16 @@ using Microsoft.AspNetCore.Http;
 
 namespace SlidePilot.App;
 
+public sealed record StatusSettingsDto(
+    int Dpi, string Dust, int JpegQuality, string JpegSubsampling,
+    bool AutoExposure, bool AutoContrast, bool AutoBalance, bool AutoCrop, bool KeepRaw);
+
 public sealed record StatusDto(
     string State, string PauseReason, string Message, string? OrderId, string? Customer, int? MagazineNumber, string? Magazine,
     int Position, int Capacity, int Scanned, int Empty, double SlideProgress, DateTimeOffset? FinishAt, int? RemainingMinutes,
     double? SecondsPerSlide, bool DeviceConnected, string Device, bool Simulator, int OrderDone, int OrderTotal,
     int? LastPosition, DateTimeOffset? LastCalibratedAt, int? ScannerPosition, bool IsCalibrating, string? PendingCalibrationReason,
-    string Language, DateTimeOffset Time);
+    StatusSettingsDto Settings, string Language, DateTimeOffset Time);
 
 public sealed record NewOrderRequest(string Customer, int? Dpi);
 public sealed record NewMagazineRequest(string Name, int Capacity);
@@ -42,17 +46,29 @@ public static class Api
     public static bool IsPublic(PathString path) =>
         path == "/status" || path == "/api/status" || path == "/api/status/bild" || path == "/favicon.ico";
 
-    public static StatusDto BuildStatus(ScanEngine engine, OrderStore store, string language = "system")
+    public static StatusDto BuildStatus(ScanEngine engine, OrderStore store, AppSettingsStore? settingsStore = null)
     {
         var s = engine.GetStatus();
         var order = s.OrderId is null ? null : store.Find(s.OrderId);
+        var activeSettings = order?.Settings ?? settingsStore?.Current.Defaults ?? new ScanSettings();
+        var settingsDto = new StatusSettingsDto(
+            activeSettings.Dpi,
+            activeSettings.Dust.ToString(),
+            activeSettings.JpegQuality,
+            activeSettings.JpegSubsampling.ToString(),
+            activeSettings.AutoExposure,
+            activeSettings.AutoContrast,
+            activeSettings.AutoBalance,
+            activeSettings.AutoCrop,
+            activeSettings.KeepRaw);
+        string language = settingsStore?.Current.Language ?? "system";
         int? minutes = s.FinishAt is null ? null : (int)Math.Ceiling(Math.Max(0, (s.FinishAt.Value - DateTimeOffset.Now).TotalMinutes));
         return new StatusDto(
             s.State.ToString(), s.PauseReason.ToString(), s.Message, s.OrderId, s.Customer, s.MagazineNumber, s.MagazineName,
             s.Position, s.Capacity, s.Scanned, s.Empty, Math.Round(s.SlideProgress, 2), s.FinishAt, minutes,
             s.SecondsPerSlide, s.DeviceConnected, s.DeviceName, s.Simulator, order?.HandledSlots ?? 0, order?.TotalSlots ?? 0,
             s.LastScannedPosition, s.LastCalibratedAt, s.ScannerPosition, s.IsCalibrating, s.PendingCalibrationReason,
-            language, DateTimeOffset.Now);
+            settingsDto, language, DateTimeOffset.Now);
     }
 
     public static void Map(WebApplication app)
@@ -69,7 +85,7 @@ public static class Api
         });
         app.MapGet("/status", () => Results.Content(Statusboard.Html, "text/html; charset=utf-8"));
         app.MapGet("/api/status", (ScanEngine engine, OrderStore store, AppSettingsStore settingsStore) =>
-            BuildStatus(engine, store, settingsStore.Current.Language));
+            BuildStatus(engine, store, settingsStore));
         app.MapGet("/api/status/bild", (ScanEngine engine, OrderStore store) =>
         {
             var s = engine.GetStatus();
@@ -373,6 +389,9 @@ public static class Statusboard
         .alert{background:#33270F;border-color:#6B5220;color:#FFE0A3}
         img{width:100%;border-radius:8px;display:none;background:#0A0C0E}
         .row{display:flex;gap:16px}.row .card{flex:1}
+        .chips{display:flex;flex-wrap:wrap;gap:6px}
+        .chip{background:#252C35;border:1px solid #323B47;border-radius:6px;padding:3px 9px;font-size:13px;color:#DCE3EC}
+        .chip.off{opacity:0.45}
         </style>
         </head>
         <body>
@@ -384,7 +403,8 @@ public static class Statusboard
         <div class="big"><span id="pos">–</span> <span class="muted" id="cap"></span></div>
         <div class="bar"><div id="bar"></div></div><span class="muted" id="counts"></span></div>
         <div class="row"><div class="card"><span class="muted" id="finishLbl"></span><div class="big" id="finish">–</div><span class="muted" id="left"></span></div></div>
-        <div class="card"><span class="muted" id="lastSlideLbl"></span><img id="img" alt=""></div>
+        <div class="card"><span class="muted" id="lastSlideLbl"></span><span class="muted" id="imgEmpty"></span><img id="img" alt=""></div>
+        <div class="card"><span class="muted" id="settingsLbl"></span><div class="chips" id="settingsChips"></div></div>
         <div class="card"><span class="muted">Scanner</span><span id="device">–</span></div>
         </main>
         <script>
@@ -395,7 +415,14 @@ public static class Statusboard
             offline: "connection lost", noMag: "No magazine active", of: n => `of ${n}`,
             counts: (sc, em) => `${sc} slides saved · ${em} empty`,
             finishLbl: "Magazine finishes at", left: m => `~${m} min left`,
-            estPaused: "Estimate resumes after continuing", lastSlide: "Last slide", lastSlideAlt: "Last scanned slide",
+            estPaused: "Estimate resumes after continuing",
+            lastSlide: "Last slide", lastSlidePos: p => `Last slide · Slot ${String(p).padStart(3, "0")}`,
+            lastSlideAlt: "Last scanned slide", noSlideYet: "No slide scanned yet…",
+            settingsLbl: "Scan settings",
+            dust: { Off: "Dust (IR): Off", Normal: "Dust (IR): Normal", Strong: "Dust (IR): Strong" },
+            sub: { Yuv444: "4:4:4", Yuv420: "4:2:0" },
+            autoExp: "Auto Exposure", autoCrop: "Auto Crop", autoContrast: "Auto Contrast",
+            autoBalance: "Auto Balance", keepRaw: "Raw TIFF",
             conn: "Connected: ", disconn: "Disconnected: ", locale: "en-GB"
           },
           de: {
@@ -403,7 +430,14 @@ public static class Statusboard
             offline: "keine Verbindung", noMag: "Kein Magazin aktiv", of: n => `von ${n}`,
             counts: (sc, em) => `${sc} Dias gesichert · ${em} leer`,
             finishLbl: "Magazin fertig um", left: m => `noch ${m} min`,
-            estPaused: "Schätzung läuft nach dem Fortsetzen weiter", lastSlide: "Letztes Dia", lastSlideAlt: "Zuletzt gescanntes Dia",
+            estPaused: "Schätzung läuft nach dem Fortsetzen weiter",
+            lastSlide: "Letztes Dia", lastSlidePos: p => `Letztes Dia · Fach ${String(p).padStart(3, "0")}`,
+            lastSlideAlt: "Zuletzt gescanntes Dia", noSlideYet: "Noch kein Dia gescannt…",
+            settingsLbl: "Scan-Einstellungen",
+            dust: { Off: "Staub (IR): Aus", Normal: "Staub (IR): Normal", Strong: "Staub (IR): Stark" },
+            sub: { Yuv444: "4:4:4", Yuv420: "4:2:0" },
+            autoExp: "Auto Exposure", autoCrop: "Auto-Zuschnitt", autoContrast: "Auto Kontrast",
+            autoBalance: "Auto Balance", keepRaw: "Rohdaten (TIFF)",
             conn: "Verbunden: ", disconn: "Nicht verbunden: ", locale: "de-DE"
           }
         };
@@ -416,13 +450,39 @@ public static class Statusboard
         };
         let curLang = pickLang("system");
         let lastImg = "";
+        const imgEl = $("img");
+        imgEl.onload = () => { imgEl.style.display = "block"; $("imgEmpty").hidden = true; };
+        imgEl.onerror = () => { imgEl.style.display = "none"; $("imgEmpty").hidden = false; lastImg = ""; };
         function applyStatic(t) {
           document.documentElement.lang = curLang;
           $("finishLbl").textContent = t.finishLbl;
-          $("lastSlideLbl").textContent = t.lastSlide;
-          $("img").alt = t.lastSlideAlt;
+          $("settingsLbl").textContent = t.settingsLbl;
+          $("imgEmpty").textContent = t.noSlideYet;
+          imgEl.alt = t.lastSlideAlt;
+        }
+        function renderSettings(cfg, t) {
+          if (!cfg) return;
+          const chips = [
+            { text: `${cfg.dpi} dpi`, on: true },
+            { text: (t.dust[cfg.dust] || `IR: ${cfg.dust}`), on: cfg.dust !== "Off" },
+            { text: `JPEG ${cfg.jpegQuality}% · ${t.sub[cfg.jpegSubsampling] || cfg.jpegSubsampling}`, on: true },
+            { text: t.autoExp, on: !!cfg.autoExposure },
+            { text: t.autoCrop, on: !!cfg.autoCrop },
+            { text: t.autoContrast, on: !!cfg.autoContrast },
+            { text: t.autoBalance, on: !!cfg.autoBalance },
+            { text: t.keepRaw, on: !!cfg.keepRaw }
+          ];
+          const el = $("settingsChips");
+          el.textContent = "";
+          for (const c of chips) {
+            const span = document.createElement("span");
+            span.className = "chip" + (c.on ? "" : " off");
+            span.textContent = c.text;
+            el.appendChild(span);
+          }
         }
         applyStatic(I18N[curLang]);
+        $("lastSlideLbl").textContent = I18N[curLang].lastSlide;
         async function tick() {
           try {
             const s = await (await fetch("/api/status", {cache: "no-store"})).json();
@@ -443,9 +503,19 @@ public static class Statusboard
             $("counts").textContent = active ? t.counts(s.scanned, s.empty) : "";
             $("finish").textContent = s.finishAt ? new Date(s.finishAt).toLocaleTimeString(t.locale, {hour: "2-digit", minute: "2-digit"}) : "–";
             $("left").textContent = s.remainingMinutes != null ? t.left(s.remainingMinutes) : pause ? t.estPaused : "";
+            renderSettings(s.settings, t);
             $("device").textContent = (s.deviceConnected ? t.conn : t.disconn) + s.device;
-            const key = `${s.orderId}/${s.magazineNumber}/${s.lastPosition}`;
-            if (s.lastPosition && key !== lastImg) { lastImg = key; $("img").src = "/api/status/bild?" + encodeURIComponent(key); $("img").style.display = "block"; }
+            if (s.lastPosition) {
+              $("lastSlideLbl").textContent = t.lastSlidePos(s.lastPosition);
+              const key = `${s.orderId}/${s.magazineNumber}/${s.lastPosition}`;
+              if (key !== lastImg) { lastImg = key; imgEl.src = "/api/status/bild?" + encodeURIComponent(key); }
+            } else {
+              $("lastSlideLbl").textContent = t.lastSlide;
+              lastImg = "";
+              imgEl.removeAttribute("src");
+              imgEl.style.display = "none";
+              $("imgEmpty").hidden = false;
+            }
           } catch { $("badge").textContent = I18N[curLang].offline; $("badge").className = "badge pause"; }
         }
         tick(); setInterval(tick, 2000);

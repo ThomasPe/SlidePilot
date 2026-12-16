@@ -529,4 +529,24 @@ public class StorageTests
         Assert.Equal(o1.Id, o2.Id);
         Assert.Equal("Magazin 02", env.Store.SuggestNextMagazineName());
     }
+
+    [Fact]
+    public async Task StartNewMagazine_ResetsLastScannedPosition()
+    {
+        using var env = new TestEnv();
+        var (order, mag1) = env.NewMagazine(capacity: 2, name: "Mag 1");
+        env.Engine.StartMagazine(order.Id, mag1.Number);
+        await env.WaitIdleAsync();
+        Assert.Equal(2, env.Engine.GetStatus().LastScannedPosition);
+
+        // Starting a fresh magazine must clear LastScannedPosition until its own first slide finishes.
+        env.Sim.SlideDelay = TimeSpan.FromMilliseconds(200);
+        var mag2 = env.Store.AddMagazine(order, "Mag 2", 2);
+        env.Engine.StartMagazine(order.Id, mag2.Number);
+        Assert.Null(env.Engine.GetStatus().LastScannedPosition);
+
+        env.Sim.SlideDelay = TimeSpan.Zero;
+        await env.WaitIdleAsync();
+        Assert.Equal(2, env.Engine.GetStatus().LastScannedPosition);
+    }
 }

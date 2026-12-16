@@ -168,6 +168,7 @@ public sealed class ScanEngine : IDisposable
             _magazine = mag;
             _position = start;
             _slideProgress = 0;
+            _lastScanned = mag.Slides.Where(s => s.State == SlideState.Scanned).Select(s => (int?)s.Position).LastOrDefault();
             _state = EngineState.Scanning;
             _pauseReason = PauseReason.None;
             _message = "";
@@ -302,6 +303,7 @@ public sealed class ScanEngine : IDisposable
             _magazine = mag;
             _position = position;
             _slideProgress = 0;
+            _lastScanned = mag.Slides.Where(s => s.State == SlideState.Scanned).Select(s => (int?)s.Position).LastOrDefault();
             _message = moveToSlot ? $"Fach {position} wird nachgescannt." : $"Aktuelles Dia wird als Fach {position} gescannt.";
         }
         RaiseChanged();
