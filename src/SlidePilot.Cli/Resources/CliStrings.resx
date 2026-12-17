@@ -12,7 +12,7 @@
   slidepilot-cli batch &lt;Name&gt; &lt;Size&gt; [--dpi N] [--quality N] [--subsampling 444|420]   Create and start a new magazine
   slidepilot-cli magazines                               List all magazines with progress and folder path
   slidepilot-cli pause | stop
-  slidepilot-cli resume [--skip]                         Resume; --skip skips the current slot
+  slidepilot-cli resume [--in-place|--skip]              Resume (--in-place scans manually inserted slide without advancing)
   slidepilot-cli device connect|next|prev|reload|calibrate
   slidepilot-cli device goto &lt;Slot&gt; | set-position &lt;Slot&gt;
   slidepilot-cli log [Lines]
@@ -32,6 +32,7 @@ Options: --url http://localhost:8080 (or env SLIDEPILOT_URL), --lang en|de (or S
   <data name="MsgPauseQueued" xml:space="preserve"><value>Will pause after the current slide.</value></data>
   <data name="MsgStopped" xml:space="preserve"><value>Stopped.</value></data>
   <data name="MsgResumedSkip" xml:space="preserve"><value>Skipping to next slot.</value></data>
+  <data name="MsgResumedInPlace" xml:space="preserve"><value>Resumed in place (counter synced without advancing).</value></data>
   <data name="MsgResumed" xml:space="preserve"><value>Resumed.</value></data>
   <data name="MsgRescanned" xml:space="preserve"><value>Rescanned.</value></data>
   <data name="MsgRotatedFmt" xml:space="preserve"><value>Rotated (now {0}°).</value></data>

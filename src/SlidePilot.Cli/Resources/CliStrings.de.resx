@@ -12,7 +12,7 @@
   slidepilot-cli batch &lt;Name&gt; &lt;Größe&gt; [--dpi N] [--quality N] [--subsampling 444|420]   Neues Magazin anlegen und direkt starten
   slidepilot-cli magazines                               Alle Magazine mit Stand und Ordnerpfad
   slidepilot-cli pause | stop
-  slidepilot-cli resume [--skip]                         Fortsetzen; --skip überspringt das aktuelle Fach
+  slidepilot-cli resume [--in-place|--skip]              Fortsetzen (--in-place scannt händisch eingeschobenes Dia ohne Vorschub)
   slidepilot-cli device connect|next|prev|reload|calibrate
   slidepilot-cli device goto &lt;Fach&gt; | set-position &lt;Fach&gt;
   slidepilot-cli log [Zeilen]
@@ -32,6 +32,7 @@ Optionen: --url http://localhost:8080 (oder Umgebungsvariable SLIDEPILOT_URL), -
   <data name="MsgPauseQueued" xml:space="preserve"><value>Pause nach dem laufenden Dia.</value></data>
   <data name="MsgStopped" xml:space="preserve"><value>Gestoppt.</value></data>
   <data name="MsgResumedSkip" xml:space="preserve"><value>Weiter mit dem nächsten Fach.</value></data>
+  <data name="MsgResumedInPlace" xml:space="preserve"><value>Direkt fortgesetzt (Zähler synchronisiert ohne Vorschub).</value></data>
   <data name="MsgResumed" xml:space="preserve"><value>Fortgesetzt.</value></data>
   <data name="MsgRescanned" xml:space="preserve"><value>Nachgescannt.</value></data>
   <data name="MsgRotatedFmt" xml:space="preserve"><value>Gedreht (jetzt {0}°).</value></data>

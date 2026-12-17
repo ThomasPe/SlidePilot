@@ -10,8 +10,10 @@ public enum PauseReason { None, User, Transport, ScanError, DeviceLost, DiskFull
 
 public enum ResumeMode
 {
-    /// <summary>Try the position the engine stopped at again.</summary>
+    /// <summary>Try the position the engine stopped at again (moves transport if scanner counter != slot).</summary>
     RetryCurrent,
+    /// <summary>The user pushed the jammed slide into the gate by hand: sync counter without moving and scan in place.</summary>
+    ScanInPlace,
     /// <summary>Mark that position as failed and go on with the next one.</summary>
     SkipCurrent
 }
@@ -615,6 +617,7 @@ public sealed class ScanEngine : IDisposable
         int pos = start;
         int consecutiveEmpty = 0;
         bool syncFreshStartAtSlot1 = start == 1 && mag.HandledCount == 0;
+        bool scanInPlace = false;
 
         while (pos <= mag.EffectiveCount)
         {
@@ -640,17 +643,24 @@ public sealed class ScanEngine : IDisposable
             }
             if (pause)
             {
-                if (await PauseAsync(order, mag, pos, PauseReason.User, "Pausiert.", ct) == ResumeMode.SkipCurrent)
+                var mode = await PauseAsync(order, mag, pos, PauseReason.User, "Pausiert.", ct);
+                if (mode == ResumeMode.SkipCurrent)
                 {
                     MarkFailed(order, rec, "Übersprungen");
                     pos++;
+                    scanInPlace = false;
+                }
+                else
+                {
+                    scanInPlace = mode == ResumeMode.ScanInPlace;
                 }
                 continue;
             }
 
             if (!HasDiskSpace())
             {
-                await PauseAsync(order, mag, pos, PauseReason.DiskFull, "Zu wenig freier Speicherplatz. Platz schaffen, dann fortsetzen.", ct);
+                var mode = await PauseAsync(order, mag, pos, PauseReason.DiskFull, "Zu wenig freier Speicherplatz. Platz schaffen, dann fortsetzen.", ct);
+                scanInPlace = mode == ResumeMode.ScanInPlace;
                 continue;
             }
 
@@ -665,21 +675,36 @@ public sealed class ScanEngine : IDisposable
                 try
                 {
                     var dev = EnsureDevice();
-                    if (syncFreshStartAtSlot1)
+                    if (scanInPlace)
                     {
-                        // A freshly inserted magazine is already physically aligned at slot 1, while the DD6000's
-                        // internal counter (0xDD[2]) is 0 or leftover from the previous tray. Sync the counter to 1
-                        // via 0xD1 0x80 without moving so slot 1 is never skipped.
-                        await dev.SetPositionCounterAsync(1, ct);
-                        _assumedPosition = 1;
+                        // User manually pushed the jammed slide into the scan gate: sync the scanner's
+                        // internal counter to 'pos' via 0xD1 0x80 (no motor movement) and scan directly.
+                        scanInPlace = false;
                         syncFreshStartAtSlot1 = false;
+                        if (pos <= dev.MaxReportedSlideIndex)
+                        {
+                            await dev.SetPositionCounterAsync(pos, ct);
+                        }
+                        _assumedPosition = pos;
                     }
-                    if (await MoveToAsync(dev, pos, ct))
+                    else
                     {
-                        // The scanner ran out of slides before the entered magazine size.
-                        mag.ActualCount = pos - 1;
-                        _log.Add($"Magazinende nach Fach {pos - 1} (erfasst waren {mag.Capacity}).");
-                        break;
+                        if (syncFreshStartAtSlot1)
+                        {
+                            // A freshly inserted magazine is already physically aligned at slot 1, while the DD6000's
+                            // internal counter (0xDD[2]) is 0 or leftover from the previous tray. Sync the counter to 1
+                            // via 0xD1 0x80 without moving so slot 1 is never skipped.
+                            await dev.SetPositionCounterAsync(1, ct);
+                            _assumedPosition = 1;
+                            syncFreshStartAtSlot1 = false;
+                        }
+                        if (await MoveToAsync(dev, pos, ct))
+                        {
+                            // The scanner ran out of slides before the entered magazine size.
+                            mag.ActualCount = pos - 1;
+                            _log.Add($"Magazinende nach Fach {pos - 1} (erfasst waren {mag.Capacity}).");
+                            break;
+                        }
                     }
                     string? calibration = TakeCalibrationReason(settings);
                     image = await ScanWithRetryAsync(dev, settings, calibration is not null, pos, ct);
@@ -721,10 +746,16 @@ public sealed class ScanEngine : IDisposable
                         _deviceGate.Release();
                     }
                 }
-                if (await PauseAsync(order, mag, pos, reason, text, ct) == ResumeMode.SkipCurrent)
+                var resumeMode = await PauseAsync(order, mag, pos, reason, text, ct);
+                if (resumeMode == ResumeMode.SkipCurrent)
                 {
                     MarkFailed(order, rec, text);
                     pos++;
+                    scanInPlace = false;
+                }
+                else
+                {
+                    scanInPlace = resumeMode == ResumeMode.ScanInPlace;
                 }
                 continue;
             }
@@ -934,7 +965,13 @@ public sealed class ScanEngine : IDisposable
         }
         mag.State = MagazineState.Running;
         _store.Save(order);
-        _log.Add($"Fortgesetzt bei Fach {pos} ({(mode == ResumeMode.SkipCurrent ? "überspringen" : "erneut")}).");
+        string modeLabel = mode switch
+        {
+            ResumeMode.SkipCurrent => "überspringen",
+            ResumeMode.ScanInPlace => "Dia liegt drin",
+            _ => "erneut"
+        };
+        _log.Add($"Fortgesetzt bei Fach {pos} ({modeLabel}).");
         RaiseChanged();
         return mode;
     }

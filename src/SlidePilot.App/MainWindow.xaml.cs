@@ -94,7 +94,7 @@ public partial class MainWindow : Window
             }
             else if (s.State == EngineState.Paused)
             {
-                SafeRun(() => _engine.Resume(ResumeMode.RetryCurrent));
+                SafeRun(() => _engine.Resume(s.PauseReason == PauseReason.Transport ? ResumeMode.ScanInPlace : ResumeMode.RetryCurrent));
             }
             if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
             Activate();
@@ -238,6 +238,11 @@ public partial class MainWindow : Window
         {
             AlertBanner.Visibility = Visibility.Visible;
             AlertBannerText.Text = string.IsNullOrWhiteSpace(s.Message) ? Loc.Fmt("PausedAtSlotFmt", s.Position) : s.Message;
+            bool isTransport = s.PauseReason == PauseReason.Transport;
+            BtnResumeInPlace.Visibility = s.PauseReason is PauseReason.Transport or PauseReason.User ? Visibility.Visible : Visibility.Collapsed;
+            BtnResumeInPlace.FontWeight = isTransport ? FontWeights.Bold : FontWeights.Normal;
+            BtnResumeRetry.FontWeight = isTransport ? FontWeights.Normal : FontWeights.Bold;
+            BtnResumeRetry.Content = isTransport ? Loc.Get("BtnResumeRetryTransport") : Loc.Get("BtnResumeRetry");
         }
         else
         {
@@ -596,6 +601,7 @@ public partial class MainWindow : Window
 
     private void OnPause(object sender, RoutedEventArgs e) => _engine.RequestPause();
     private void OnStop(object sender, RoutedEventArgs e) => _engine.Stop();
+    private void OnResumeInPlace(object sender, RoutedEventArgs e) => SafeRun(() => _engine.Resume(ResumeMode.ScanInPlace));
     private void OnResumeRetry(object sender, RoutedEventArgs e) => SafeRun(() => _engine.Resume(ResumeMode.RetryCurrent));
     private void OnResumeSkip(object sender, RoutedEventArgs e) => SafeRun(() => _engine.Resume(ResumeMode.SkipCurrent));
 

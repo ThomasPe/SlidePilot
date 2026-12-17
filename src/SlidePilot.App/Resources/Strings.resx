@@ -31,7 +31,11 @@
   <data name="BtnInfo" xml:space="preserve"><value>About</value></data>
   <data name="TipInfo" xml:space="preserve"><value>About SlidePilot (version, license, GitHub)</value></data>
   <data name="AlertActionNeeded" xml:space="preserve"><value>MANUAL INTERVENTION REQUIRED</value></data>
+  <data name="BtnResumeInPlace" xml:space="preserve"><value>Slide inserted → scan</value></data>
+  <data name="TipResumeInPlace" xml:space="preserve"><value>Use when you pushed the jammed slide into the scanner by hand: syncs the scanner counter without moving the tray and scans the slide immediately.</value></data>
   <data name="BtnResumeRetry" xml:space="preserve"><value>Resume (retry)</value></data>
+  <data name="BtnResumeRetryTransport" xml:space="preserve"><value>Retry transport</value></data>
+  <data name="TipResumeRetry" xml:space="preserve"><value>Retries transport and scanning for the current slot (moves tray if scanner counter is behind).</value></data>
   <data name="BtnResumeSkip" xml:space="preserve"><value>Skip slot</value></data>
   <data name="BtnStop" xml:space="preserve"><value>Stop</value></data>
   <data name="PausedAtSlotFmt" xml:space="preserve"><value>Paused at slot {0}.</value></data>

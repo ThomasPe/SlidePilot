@@ -260,8 +260,14 @@ public static class Api
         }));
         app.MapPost("/api/scan/resume", (string? mode, ScanEngine engine) => Try(() =>
         {
-            engine.Resume(mode == "skip" ? ResumeMode.SkipCurrent : ResumeMode.RetryCurrent);
-            return new { ok = true };
+            var resumeMode = (mode ?? "").Trim().ToLowerInvariant() switch
+            {
+                "skip" => ResumeMode.SkipCurrent,
+                "in-place" or "inplace" or "scan-in-place" => ResumeMode.ScanInPlace,
+                _ => ResumeMode.RetryCurrent
+            };
+            engine.Resume(resumeMode);
+            return new { ok = true, mode = resumeMode.ToString() };
         }));
         app.MapPost("/api/scan/stop", (ScanEngine engine) => Try(() =>
         {

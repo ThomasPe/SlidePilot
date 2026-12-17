@@ -28,6 +28,7 @@ string? dpi = TakeValue(list, "--dpi");
 string? quality = TakeValue(list, "--quality");
 string? subsampling = TakeValue(list, "--subsampling");
 bool skip = Take(list, "--skip");
+bool inPlace = Take(list, "--in-place");
 
 if (list.Count == 0 || list[0] is "help" or "--help" or "-h")
 {
@@ -138,7 +139,8 @@ try
         case "stop":
             return Ok(await Post("api/scan/stop"), S("MsgStopped"));
         case "resume":
-            return Ok(await Post($"api/scan/resume?mode={(skip ? "skip" : "retry")}"), skip ? S("MsgResumedSkip") : S("MsgResumed"));
+            return Ok(await Post($"api/scan/resume?mode={(skip ? "skip" : inPlace ? "in-place" : "retry")}"),
+                skip ? S("MsgResumedSkip") : inPlace ? S("MsgResumedInPlace") : S("MsgResumed"));
         case "rescan":
             return Ok(await Post($"api/orders/{await OrderId(Need(1, "ID"))}/magazines/{int.Parse(Need(2, "No"))}/slides/{int.Parse(Need(3, "Slot"))}/rescan"), S("MsgRescanned"));
 

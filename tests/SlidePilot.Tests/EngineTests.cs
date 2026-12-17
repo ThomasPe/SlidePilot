@@ -549,4 +549,29 @@ public class StorageTests
         await env.WaitIdleAsync();
         Assert.Equal(2, env.Engine.GetStatus().LastScannedPosition);
     }
+
+    [Fact]
+    public async Task TransportJam_ResumeScanInPlace_SyncsCounterAndScansWithoutSkipping()
+    {
+        using var env = new TestEnv();
+        env.Sim.JamAt.Add(3);
+        var (order, mag) = env.NewMagazine(capacity: 5, name: "JamInPlace");
+
+        env.Engine.StartMagazine(order.Id, mag.Number);
+        await env.WaitForAsync(s => s.State == EngineState.Paused && s.PauseReason == PauseReason.Transport);
+
+        var paused = env.Engine.GetStatus();
+        Assert.Equal(3, paused.Position);
+        // Scanner counter stayed behind at slot 2 because NextSlide jammed before slot 3.
+        Assert.Equal(2, paused.ScannerPosition);
+
+        // User pushed slide 3 into the gate by hand and chooses ScanInPlace:
+        env.Engine.Resume(ResumeMode.ScanInPlace);
+        await env.WaitIdleAsync();
+
+        Assert.Equal(MagazineState.NeedsReview, mag.State);
+        Assert.Equal(5, mag.ScannedCount);
+        Assert.Equal(0, mag.FailedCount);
+        Assert.Equal(5, env.Engine.GetStatus().ScannerPosition);
+    }
 }

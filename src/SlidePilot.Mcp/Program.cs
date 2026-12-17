@@ -138,7 +138,8 @@ static JsonObject BuildToolList()
             "capacity"),
         Tool("slidepilot_pause", "Pause scanning after the current slide finishes.", Props()),
         Tool("slidepilot_resume", "Resume a paused scan (after clearing a jam or user pause).",
-            Props(("skip", "boolean", "If true, skip the current slot and advance; otherwise retry the current slot."))),
+            Props(("mode", "string", "One of: 'retry' (default, retry transport), 'in-place' (slide was pushed in manually: sync counter without moving and scan), or 'skip' (skip current slot)"),
+                  ("skip", "boolean", "Deprecated shorthand: if true, equivalent to mode='skip'."))),
         Tool("slidepilot_stop", "Stop the running or paused magazine scan. Progress is preserved and can be resumed later.", Props()),
         Tool("slidepilot_device", "Execute a manual scanner hardware command (only when not actively scanning).",
             Props(("action", "string", "One of: connect, next, prev, goto, reload, calibrate"),
@@ -241,8 +242,9 @@ static async Task<JsonObject> HandleToolCallAsync(HttpClient http, JsonObject? p
 
             case "slidepilot_resume":
             {
-                bool skip = OptBool(a, "skip") == true;
-                return TextResult(await PostTextAsync(http, $"api/scan/resume?mode={(skip ? "skip" : "retry")}"));
+                string mode = OptStr(a, "mode")?.ToLowerInvariant()
+                    ?? (OptBool(a, "skip") == true ? "skip" : "retry");
+                return TextResult(await PostTextAsync(http, $"api/scan/resume?mode={Uri.EscapeDataString(mode)}"));
             }
 
             case "slidepilot_stop":

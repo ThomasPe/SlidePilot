@@ -31,7 +31,11 @@
   <data name="BtnInfo" xml:space="preserve"><value>Info</value></data>
   <data name="TipInfo" xml:space="preserve"><value>Über SlidePilot (Version, Lizenz, GitHub)</value></data>
   <data name="AlertActionNeeded" xml:space="preserve"><value>MANUELLER EINGRIFF NÖTIG</value></data>
+  <data name="BtnResumeInPlace" xml:space="preserve"><value>Dia liegt drin → scannen</value></data>
+  <data name="TipResumeInPlace" xml:space="preserve"><value>Wenn das verklemmte Dia von Hand eingeschoben wurde: synchronisiert den Zähler ohne Motorbewegung und scannt direkt dieses Dia.</value></data>
   <data name="BtnResumeRetry" xml:space="preserve"><value>Fortsetzen (erneut)</value></data>
+  <data name="BtnResumeRetryTransport" xml:space="preserve"><value>Vorschub wiederholen</value></data>
+  <data name="TipResumeRetry" xml:space="preserve"><value>Wiederholt Transport und Scan für das aktuelle Fach (schiebt weiter, falls der Scanner-Zähler zurückliegt).</value></data>
   <data name="BtnResumeSkip" xml:space="preserve"><value>Fach überspringen</value></data>
   <data name="BtnStop" xml:space="preserve"><value>Stopp</value></data>
   <data name="PausedAtSlotFmt" xml:space="preserve"><value>Pausiert bei Fach {0}.</value></data>
