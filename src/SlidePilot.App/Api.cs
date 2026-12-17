@@ -111,6 +111,7 @@ public static class Api
                 Empty = m.EmptyCount,
                 Failed = m.FailedCount,
                 AutoRotated = m.AutoRotatedCount,
+                HasRaw = m.HasAnyRaw,
                 Dpi = o.Settings.Dpi,
                 Dust = o.Settings.Dust.ToString(),
                 Folder = store.MagazineDir(o, m),
@@ -172,6 +173,26 @@ public static class Api
         app.MapPost("/api/orders/{id}/magazines/{number:int}/start", (string id, int number, ScanEngine engine) => Try(() =>
         {
             engine.StartMagazine(id, number);
+            return new { ok = true };
+        }));
+        app.MapPost("/api/orders/{id}/magazines/{number:int}/review", (string id, int number, bool? done, ScanEngine engine) => Try(() =>
+        {
+            engine.SetReviewed(id, number, done ?? true);
+            return new { ok = true, done = done ?? true };
+        }));
+        app.MapPost("/api/orders/{id}/magazines/{number:int}/purge-raw", (string id, int number, bool? includePreviews, ScanEngine engine) => Try(() =>
+        {
+            var res = engine.PurgeRawFiles(id, number, includePreviews ?? true);
+            return new { ok = true, filesDeleted = res.FilesDeleted, bytesFreed = res.BytesFreed };
+        }));
+        app.MapPost("/api/orders/{id}/magazines/{number:int}/remove-from-list", (string id, int number, ScanEngine engine) => Try(() =>
+        {
+            engine.RemoveMagazineFromList(id, number);
+            return new { ok = true };
+        }));
+        app.MapDelete("/api/orders/{id}/magazines/{number:int}", (string id, int number, ScanEngine engine) => Try(() =>
+        {
+            engine.RemoveMagazineFromList(id, number);
             return new { ok = true };
         }));
         app.MapGet("/api/orders/{id}/magazines/{number:int}/slides", (string id, int number, OrderStore store) =>

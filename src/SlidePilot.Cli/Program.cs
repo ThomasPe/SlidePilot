@@ -132,6 +132,19 @@ try
             return 0;
         }
 
+        case "magazine" when Arg(1) == "purge-raw":
+        {
+            var res = await Post($"api/orders/{await OrderId(Need(2, "ID"))}/magazines/{int.Parse(Need(3, "No"))}/purge-raw?includePreviews=true");
+            double mb = res.GetProperty("bytesFreed").GetInt64() / (1024.0 * 1024.0);
+            return Ok(res, F("MsgPurgedRawFmt", res.GetProperty("filesDeleted").GetInt32(), mb));
+        }
+
+        case "magazine" when Arg(1) == "remove":
+            return Ok(await Post($"api/orders/{await OrderId(Need(2, "ID"))}/magazines/{int.Parse(Need(3, "No"))}/remove-from-list"), S("MsgRemovedFromList"));
+
+        case "magazine" when Arg(1) == "reviewed":
+            return Ok(await Post($"api/orders/{await OrderId(Need(2, "ID"))}/magazines/{int.Parse(Need(3, "No"))}/review?done=true"), S("MsgMarkedReviewed"));
+
         case "start":
             return Ok(await Post($"api/orders/{await OrderId(Need(1, "ID"))}/magazines/{int.Parse(Need(2, "No"))}/start"), S("MsgStarted"));
         case "pause":

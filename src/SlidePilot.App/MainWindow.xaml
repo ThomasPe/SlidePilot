@@ -188,10 +188,22 @@
                         <DockPanel Margin="4,0,4,8">
                             <TextBlock Text="{local:Loc HdrMagazines}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
                             <Button DockPanel.Dock="Right" Content="{local:Loc BtnFolder}" Click="OnOpenDataFolder" Padding="8,2" FontSize="12" />
+                            <CheckBox x:Name="ChkHideDone" DockPanel.Dock="Right" Content="{local:Loc ChkHideDone}" ToolTip="{local:Loc TipHideDone}"
+                                      FontSize="11.5" VerticalAlignment="Center" Margin="0,0,8,0"
+                                      Checked="OnHideDoneChanged" Unchecked="OnHideDoneChanged" />
                         </DockPanel>
 
                         <ListBox x:Name="MagazineList" Grid.Row="1" SelectionChanged="OnMagazineSelected"
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="{local:Loc BtnMarkReviewed}" Click="OnMarkReviewed" />
+                                    <MenuItem Header="{local:Loc BtnPurgeRaw}" Click="OnPurgeRawFiles" />
+                                    <Separator />
+                                    <MenuItem Header="{local:Loc BtnOpenFolder}" Click="OnOpenSelectedMagazineFolder" />
+                                    <MenuItem Header="{local:Loc BtnRemoveFromList}" Click="OnRemoveMagazineFromList" />
+                                </ContextMenu>
+                            </ListBox.ContextMenu>
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
                                     <Grid Margin="2,4">
@@ -217,7 +229,8 @@
                                     ToolTip="{local:Loc TipScanCurrentNone}" />
                             <StackPanel Orientation="Horizontal">
                                 <Button x:Name="BtnContinueMag" Content="{local:Loc BtnContinue}" Click="OnContinueSelectedMagazine" Padding="10,4" Margin="0,0,6,0" />
-                                <Button x:Name="BtnOpenMagFolder" Content="{local:Loc BtnOpenFolder}" Click="OnOpenSelectedMagazineFolder" Padding="10,4" />
+                                <Button x:Name="BtnOpenMagFolder" Content="{local:Loc BtnOpenFolder}" Click="OnOpenSelectedMagazineFolder" Padding="10,4" Margin="0,0,6,0" />
+                                <Button x:Name="BtnRemoveMag" Content="{local:Loc BtnRemoveFromList}" ToolTip="{local:Loc TipRemoveFromList}" Click="OnRemoveMagazineFromList" Padding="10,4" />
                             </StackPanel>
                         </StackPanel>
                     </Grid>
@@ -343,6 +356,7 @@
                             <DockPanel>
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                     <Button x:Name="BtnUndoAutoRotAll" Content="{local:Loc BtnUndoAutoRotateSlide}" Click="OnUndoAutoRotateAll" Padding="10,4" Margin="0,0,6,0" Visibility="Collapsed" />
+                                    <Button x:Name="BtnPurgeRaw" Content="{local:Loc BtnPurgeRaw}" ToolTip="{local:Loc TipPurgeRaw}" Click="OnPurgeRawFiles" Padding="10,4" Margin="0,0,6,0" Visibility="Collapsed" />
                                     <Button Content="{local:Loc BtnRefresh}" Click="OnRefreshReview" Padding="10,4" Margin="0,0,6,0" />
                                     <Button x:Name="BtnMarkReviewed" Content="{local:Loc BtnMarkReviewed}" Click="OnMarkReviewed" Padding="10,4" />
                                 </StackPanel>

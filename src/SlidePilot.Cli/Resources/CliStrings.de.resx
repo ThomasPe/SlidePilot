@@ -20,8 +20,8 @@
 
 Erweitert (Stapel/Gruppen):
   slidepilot-cli orders | order new &lt;Name&gt; [--dpi N] | order show &lt;ID&gt;
-  slidepilot-cli magazine add &lt;ID&gt; &lt;Name&gt; &lt;Größe&gt; | start &lt;ID&gt; &lt;Nr&gt; | rescan &lt;ID&gt; &lt;Nr&gt; &lt;Fach&gt;
-  slidepilot-cli rotate &lt;ID&gt; &lt;Nr&gt; &lt;Fach&gt; &lt;90|-90|180&gt; | undo-auto-rotate &lt;ID&gt; &lt;Nr&gt; [Fach]
+  slidepilot-cli magazine add &lt;ID&gt; &lt;Name&gt; &lt;Größe&gt; | reviewed &lt;ID&gt; &lt;Nr&gt; | purge-raw &lt;ID&gt; &lt;Nr&gt; | remove &lt;ID&gt; &lt;Nr&gt;
+  slidepilot-cli start &lt;ID&gt; &lt;Nr&gt; | rescan &lt;ID&gt; &lt;Nr&gt; &lt;Fach&gt; | rotate &lt;ID&gt; &lt;Nr&gt; &lt;Fach&gt; &lt;90|-90|180&gt; | undo-auto-rotate &lt;ID&gt; &lt;Nr&gt; [Fach]
 
 Optionen: --url http://localhost:8080 (oder Umgebungsvariable SLIDEPILOT_URL), --lang en|de (oder SLIDEPILOT_LANG), --json</value></data>
   <data name="StartedFmt" xml:space="preserve"><value>Gestartet: {0} ({1} Fächer) → {2}</value></data>
@@ -37,6 +37,9 @@ Optionen: --url http://localhost:8080 (oder Umgebungsvariable SLIDEPILOT_URL), -
   <data name="MsgRescanned" xml:space="preserve"><value>Nachgescannt.</value></data>
   <data name="MsgRotatedFmt" xml:space="preserve"><value>Gedreht (jetzt {0}°).</value></data>
   <data name="MsgUndoAutoRotateFmt" xml:space="preserve"><value>Auto-Drehung bei {0} Dia(s) rückgängig gemacht.</value></data>
+  <data name="MsgPurgedRawFmt" xml:space="preserve"><value>{0} Roh-/Vorschaudatei(en) gelöscht ({1:0.1} MB frei). JPEGs behalten.</value></data>
+  <data name="MsgRemovedFromList" xml:space="preserve"><value>Aus Liste entfernt (Dateien auf Festplatte behalten).</value></data>
+  <data name="MsgMarkedReviewed" xml:space="preserve"><value>Als geprüft markiert.</value></data>
   <data name="MsgDone" xml:space="preserve"><value>Erledigt.</value></data>
   <data name="MsgScheduled" xml:space="preserve"><value>Vorgemerkt.</value></data>
   <data name="DevicePosFmt" xml:space="preserve"><value>Scanner steht auf Fach {0}{1}.</value></data>

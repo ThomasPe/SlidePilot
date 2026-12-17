@@ -62,12 +62,30 @@
   <data name="ChkKeepRaw" xml:space="preserve"><value>Raw Data (TIFF)</value></data>
   <data name="BtnStartBatch" xml:space="preserve"><value>▶  Start Magazine</value></data>
   <data name="HdrMagazines" xml:space="preserve"><value>Magazines</value></data>
+  <data name="ChkHideDone" xml:space="preserve"><value>Hide done</value></data>
+  <data name="TipHideDone" xml:space="preserve"><value>Hide magazines marked as reviewed/done from this list</value></data>
   <data name="BtnFolder" xml:space="preserve"><value>Folder</value></data>
   <data name="BtnScanCurrent" xml:space="preserve"><value>Scan Current Slide into Magazine</value></data>
   <data name="TipScanCurrentNone" xml:space="preserve"><value>Please select a magazine above first.</value></data>
   <data name="TipScanCurrentFmt" xml:space="preserve"><value>Scans the slide currently in the scanner (without advancing) as slot {0:D3} into '{1}'.</value></data>
   <data name="BtnContinue" xml:space="preserve"><value>Resume</value></data>
   <data name="BtnOpenFolder" xml:space="preserve"><value>Open folder</value></data>
+  <data name="BtnRemoveFromList" xml:space="preserve"><value>Remove</value></data>
+  <data name="TipRemoveFromList" xml:space="preserve"><value>Remove from this list only – keeps all scanned files on disk</value></data>
+  <data name="BtnPurgeRaw" xml:space="preserve"><value>Purge raw &amp; cache</value></data>
+  <data name="TipPurgeRaw" xml:space="preserve"><value>Deletes raw 16-bit TIFFs (_roh) and preview cache (_vorschau), keeping only finished JPEGs</value></data>
+  <data name="ConfirmRemoveMagTitle" xml:space="preserve"><value>Remove from list?</value></data>
+  <data name="ConfirmRemoveMagMsgFmt" xml:space="preserve"><value>Remove '{0}' from the magazine list?
+
+Your scanned files on disk remain completely untouched.</value></data>
+  <data name="ConfirmPurgeRawTitle" xml:space="preserve"><value>Purge raw &amp; preview files?</value></data>
+  <data name="ConfirmPurgeRawMsgFmt" xml:space="preserve"><value>Delete raw 16-bit TIFFs (_roh) and preview cache (_vorschau) for '{0}'?
+
+{1} files ({2}) will be freed.
+All finished JPEGs remain completely untouched.</value></data>
+  <data name="PurgeNothingMsg" xml:space="preserve"><value>No raw or preview files found for this magazine.</value></data>
+  <data name="ErrRemoveMagFailed" xml:space="preserve"><value>Could not remove magazine</value></data>
+  <data name="ErrPurgeRawFailed" xml:space="preserve"><value>Could not purge raw files</value></data>
   <data name="MagSubtitleFmt" xml:space="preserve"><value>{0}/{1} slides · {2} empty · {3} dpi</value></data>
   <data name="TabLiveScan" xml:space="preserve"><value>Live Scan</value></data>
   <data name="TabReview" xml:space="preserve"><value>Review</value></data>

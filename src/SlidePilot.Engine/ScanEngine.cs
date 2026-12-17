@@ -560,6 +560,47 @@ public sealed class ScanEngine : IDisposable
         RaiseChanged();
     }
 
+    /// <summary>Removes a non-active magazine from the journal list without deleting its JPEG folder on disk.</summary>
+    public void RemoveMagazineFromList(string orderId, int magazineNumber)
+    {
+        lock (_gate)
+        {
+            if (_state != EngineState.Idle && _order?.Id == orderId && _magazine?.Number == magazineNumber)
+                throw new InvalidOperationException("Das aktuell laufende oder pausierte Magazin kann nicht entfernt werden.");
+        }
+        var order = _store.Find(orderId) ?? throw new ArgumentException("Auftrag nicht gefunden.");
+        var mag = order.Magazine(magazineNumber) ?? throw new ArgumentException("Magazin nicht gefunden.");
+        string name = mag.Name;
+        _store.RemoveFromList(order, magazineNumber);
+        lock (_gate)
+        {
+            if (_order?.Id == orderId && _magazine?.Number == magazineNumber)
+            {
+                _magazine = null;
+                _lastScanned = null;
+            }
+        }
+        _log.Add($"Aus Liste entfernt (Dateien behalten): {name}.");
+        RaiseChanged();
+    }
+
+    /// <summary>Deletes raw TIFFs (<c>_roh</c>) and optionally preview cache (<c>_vorschau</c>) for a magazine, keeping all JPEGs.</summary>
+    public PurgeResult PurgeRawFiles(string orderId, int magazineNumber, bool includePreviews = true)
+    {
+        lock (_gate)
+        {
+            if (_state != EngineState.Idle && _order?.Id == orderId && _magazine?.Number == magazineNumber)
+                throw new InvalidOperationException("Rohdaten des aktuell laufenden oder pausierten Magazins können nicht gelöscht werden.");
+        }
+        var order = _store.Find(orderId) ?? throw new ArgumentException("Auftrag nicht gefunden.");
+        var mag = order.Magazine(magazineNumber) ?? throw new ArgumentException("Magazin nicht gefunden.");
+        var result = _store.PurgeRawFiles(order, mag, includePreviews);
+        double mb = result.BytesFreed / (1024.0 * 1024.0);
+        _log.Add($"Rohdaten bereinigt ({mag.Name}): {result.FilesDeleted} Dateien, {mb:0.1} MB freigegeben.");
+        RaiseChanged();
+        return result;
+    }
+
     // ---------------------------------------------------------------- scan loop
 
     private async Task RunGuardedAsync(Order order, Magazine mag, int start, CancellationToken ct)

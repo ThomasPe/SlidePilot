@@ -574,4 +574,57 @@ public class StorageTests
         Assert.Equal(0, mag.FailedCount);
         Assert.Equal(5, env.Engine.GetStatus().ScannerPosition);
     }
+
+    [Fact]
+    public async Task PurgeRawFiles_DeletesRawAndPreview_KeepsDeliveryJpegs()
+    {
+        using var env = new TestEnv();
+        var (order, mag) = env.NewMagazine(capacity: 2, name: "PurgeTest");
+
+        env.Engine.StartMagazine(order.Id, mag.Number);
+        await env.WaitIdleAsync();
+
+        Assert.True(mag.HasAnyRaw);
+        Assert.True(File.Exists(env.Store.RawPath(order, mag, 1)));
+        Assert.True(File.Exists(env.Store.PreviewPath(order, mag, 1)));
+        Assert.True(File.Exists(env.Store.JpegPath(order, mag, 1)));
+
+        var (files, bytes) = env.Store.MeasureRawAndPreview(order, mag, includePreviews: true);
+        Assert.True(files >= 4);
+        Assert.True(bytes > 0);
+
+        var res = env.Engine.PurgeRawFiles(order.Id, mag.Number, includePreviews: true);
+        Assert.Equal(files, res.FilesDeleted);
+        Assert.Equal(bytes, res.BytesFreed);
+        Assert.False(mag.HasAnyRaw);
+        Assert.False(Directory.Exists(env.Store.RawDir(order, mag)));
+        Assert.False(Directory.Exists(env.Store.PreviewDir(order, mag)));
+        // Delivery JPEGs must remain completely untouched.
+        Assert.True(File.Exists(env.Store.JpegPath(order, mag, 1)));
+        Assert.True(File.Exists(env.Store.JpegPath(order, mag, 2)));
+    }
+
+    [Fact]
+    public async Task RemoveMagazineFromList_KeepsFilesAndPreservesMonotonicNumbering()
+    {
+        using var env = new TestEnv();
+        var (order, mag1) = env.NewMagazine(capacity: 2, name: "Magazin 01");
+
+        env.Engine.StartMagazine(order.Id, mag1.Number);
+        await env.WaitIdleAsync();
+        env.Engine.SetReviewed(order.Id, mag1.Number, done: true);
+
+        string jpeg1 = env.Store.JpegPath(order, mag1, 1);
+        Assert.True(File.Exists(jpeg1));
+
+        env.Engine.RemoveMagazineFromList(order.Id, mag1.Number);
+
+        Assert.Empty(order.Magazines);
+        Assert.True(File.Exists(jpeg1)); // JPEGs kept on disk!
+
+        // Adding a new magazine after removing #1 must NOT reuse #1 or collide with folder '01 Magazin 01'.
+        Assert.Equal("Magazin 02", env.Store.SuggestNextMagazineName(order.Customer));
+        var mag2 = env.Store.AddMagazine(order, "Magazin 02", 2);
+        Assert.Equal(2, mag2.Number);
+    }
 }

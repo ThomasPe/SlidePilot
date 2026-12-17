@@ -62,12 +62,30 @@
   <data name="ChkKeepRaw" xml:space="preserve"><value>Rohdaten (TIFF)</value></data>
   <data name="BtnStartBatch" xml:space="preserve"><value>▶  Magazin starten</value></data>
   <data name="HdrMagazines" xml:space="preserve"><value>Magazine</value></data>
+  <data name="ChkHideDone" xml:space="preserve"><value>Fertige ausblenden</value></data>
+  <data name="TipHideDone" xml:space="preserve"><value>Blendet als geprüft (fertig) markierte Magazine in dieser Liste aus</value></data>
   <data name="BtnFolder" xml:space="preserve"><value>Ordner</value></data>
   <data name="BtnScanCurrent" xml:space="preserve"><value>Aktuelles Dia in Magazin scannen</value></data>
   <data name="TipScanCurrentNone" xml:space="preserve"><value>Bitte zuerst oben ein Magazin auswählen.</value></data>
   <data name="TipScanCurrentFmt" xml:space="preserve"><value>Scannt das aktuell im Scanner stehende Dia (ohne Magazinvorschub) als Fach {0:D3} in „{1}“.</value></data>
   <data name="BtnContinue" xml:space="preserve"><value>Fortsetzen</value></data>
   <data name="BtnOpenFolder" xml:space="preserve"><value>Ordner öffnen</value></data>
+  <data name="BtnRemoveFromList" xml:space="preserve"><value>Entfernen</value></data>
+  <data name="TipRemoveFromList" xml:space="preserve"><value>Entfernt das Magazin nur aus dieser Liste – gescannte Dateien auf der Festplatte bleiben erhalten</value></data>
+  <data name="BtnPurgeRaw" xml:space="preserve"><value>Rohdaten bereinigen</value></data>
+  <data name="TipPurgeRaw" xml:space="preserve"><value>Löscht 16-Bit-Rohdaten (_roh) und Vorschaudateien (_vorschau) – nur die fertigen JPEGs bleiben erhalten</value></data>
+  <data name="ConfirmRemoveMagTitle" xml:space="preserve"><value>Aus Liste entfernen?</value></data>
+  <data name="ConfirmRemoveMagMsgFmt" xml:space="preserve"><value>„{0}“ aus der Magazinliste entfernen?
+
+Alle gescannten Dateien auf der Festplatte bleiben vollständig erhalten.</value></data>
+  <data name="ConfirmPurgeRawTitle" xml:space="preserve"><value>Rohdaten &amp; Vorschau löschen?</value></data>
+  <data name="ConfirmPurgeRawMsgFmt" xml:space="preserve"><value>16-Bit-Rohdaten (_roh) und Vorschaudateien (_vorschau) für „{0}“ löschen?
+
+{1} Dateien ({2}) werden freigegeben.
+Alle fertigen JPEGs bleiben unverändert erhalten.</value></data>
+  <data name="PurgeNothingMsg" xml:space="preserve"><value>Für dieses Magazin sind keine Roh- oder Vorschaudateien vorhanden.</value></data>
+  <data name="ErrRemoveMagFailed" xml:space="preserve"><value>Entfernen fehlgeschlagen</value></data>
+  <data name="ErrPurgeRawFailed" xml:space="preserve"><value>Bereinigen fehlgeschlagen</value></data>
   <data name="MagSubtitleFmt" xml:space="preserve"><value>{0}/{1} Dias · {2} leer · {3} dpi</value></data>
   <data name="TabLiveScan" xml:space="preserve"><value>Live-Scan</value></data>
   <data name="TabReview" xml:space="preserve"><value>Kontrolle</value></data>

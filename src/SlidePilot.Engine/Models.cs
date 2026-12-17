@@ -123,6 +123,7 @@ public sealed class Magazine
     [JsonIgnore] public int HandledCount => Slides.Count(s => s.State != SlideState.Pending && s.Position <= EffectiveCount);
     [JsonIgnore] public int FlaggedCount => Slides.Count(s => s.State == SlideState.Scanned && s.Flags.Count > 0);
     [JsonIgnore] public int AutoRotatedCount => Slides.Count(s => s.State == SlideState.Scanned && s.AutoRotated);
+    [JsonIgnore] public bool HasAnyRaw => Slides.Any(s => s.HasRaw);
 
     /// <summary>First position that still needs a scan, or null when the magazine is complete.</summary>
     public int? FirstOpenPosition()
@@ -145,6 +146,8 @@ public sealed class Order
     public DateTimeOffset CreatedAt { get; set; }
     /// <summary>Folder below the orders root. Fixed at creation.</summary>
     public string FolderName { get; set; } = "";
+    /// <summary>Monotonic next magazine number so removing finished magazines from the list never reuses folder numbers.</summary>
+    public int NextMagazineNumber { get; set; }
     public ScanSettings Settings { get; set; } = new();
     public List<Magazine> Magazines { get; set; } = [];
 

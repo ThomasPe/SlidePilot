@@ -20,8 +20,8 @@
 
 Advanced (batches/groups):
   slidepilot-cli orders | order new &lt;Name&gt; [--dpi N] | order show &lt;ID&gt;
-  slidepilot-cli magazine add &lt;ID&gt; &lt;Name&gt; &lt;Size&gt; | start &lt;ID&gt; &lt;No&gt; | rescan &lt;ID&gt; &lt;No&gt; &lt;Slot&gt;
-  slidepilot-cli rotate &lt;ID&gt; &lt;No&gt; &lt;Slot&gt; &lt;90|-90|180&gt; | undo-auto-rotate &lt;ID&gt; &lt;No&gt; [Slot]
+  slidepilot-cli magazine add &lt;ID&gt; &lt;Name&gt; &lt;Size&gt; | reviewed &lt;ID&gt; &lt;No&gt; | purge-raw &lt;ID&gt; &lt;No&gt; | remove &lt;ID&gt; &lt;No&gt;
+  slidepilot-cli start &lt;ID&gt; &lt;No&gt; | rescan &lt;ID&gt; &lt;No&gt; &lt;Slot&gt; | rotate &lt;ID&gt; &lt;No&gt; &lt;Slot&gt; &lt;90|-90|180&gt; | undo-auto-rotate &lt;ID&gt; &lt;No&gt; [Slot]
 
 Options: --url http://localhost:8080 (or env SLIDEPILOT_URL), --lang en|de (or SLIDEPILOT_LANG), --json</value></data>
   <data name="StartedFmt" xml:space="preserve"><value>Started: {0} ({1} slots) → {2}</value></data>
@@ -37,6 +37,9 @@ Options: --url http://localhost:8080 (or env SLIDEPILOT_URL), --lang en|de (or S
   <data name="MsgRescanned" xml:space="preserve"><value>Rescanned.</value></data>
   <data name="MsgRotatedFmt" xml:space="preserve"><value>Rotated (now {0}°).</value></data>
   <data name="MsgUndoAutoRotateFmt" xml:space="preserve"><value>Reverted auto-rotation on {0} slide(s).</value></data>
+  <data name="MsgPurgedRawFmt" xml:space="preserve"><value>Purged {0} raw/preview file(s) ({1:0.1} MB freed). JPEGs kept.</value></data>
+  <data name="MsgRemovedFromList" xml:space="preserve"><value>Removed from list (files on disk kept).</value></data>
+  <data name="MsgMarkedReviewed" xml:space="preserve"><value>Marked as reviewed.</value></data>
   <data name="MsgDone" xml:space="preserve"><value>Done.</value></data>
   <data name="MsgScheduled" xml:space="preserve"><value>Scheduled.</value></data>
   <data name="DevicePosFmt" xml:space="preserve"><value>Scanner is at slot {0}{1}.</value></data>

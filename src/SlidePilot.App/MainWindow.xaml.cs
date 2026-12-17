@@ -128,6 +128,7 @@ public partial class MainWindow : Window
             ChkAutoBalance.IsChecked = d.AutoBalance;
             ChkAutoCrop.IsChecked = d.AutoCrop;
             ChkKeepRaw.IsChecked = d.KeepRaw;
+            ChkHideDone.IsChecked = _settingsStore.Current.HideDoneMagazines;
         }
         finally
         {
@@ -339,14 +340,18 @@ public partial class MainWindow : Window
 
     private void RefreshMagazineList()
     {
+        bool hideDone = ChkHideDone.IsChecked == true;
         var items = _store.Orders
-            .SelectMany(o => o.Magazines.OrderByDescending(m => m.Number).Select(m => new MagazineListItem(
-                o.Id, m.Number,
-                m.Name,
-                Loc.Fmt("MagSubtitleFmt", m.ScannedCount, m.EffectiveCount, m.EmptyCount, o.Settings.Dpi),
-                FormatState(m.State),
-                StateBrush(m.State),
-                m.State is MagazineState.Open or MagazineState.Interrupted or MagazineState.Paused)))
+            .SelectMany(o => o.Magazines
+                .Where(m => !hideDone || m.State != MagazineState.Done)
+                .OrderByDescending(m => m.Number)
+                .Select(m => new MagazineListItem(
+                    o.Id, m.Number,
+                    m.Name,
+                    Loc.Fmt("MagSubtitleFmt", m.ScannedCount, m.EffectiveCount, m.EmptyCount, o.Settings.Dpi),
+                    FormatState(m.State),
+                    StateBrush(m.State),
+                    m.State is MagazineState.Open or MagazineState.Interrupted or MagazineState.Paused)))
             .ToList();
 
         string? keepOrder = _selectedOrderId;
@@ -356,20 +361,49 @@ public partial class MainWindow : Window
         if (keepOrder is not null && keepMag is not null)
         {
             var match = items.FirstOrDefault(x => x.OrderId == keepOrder && x.Number == keepMag);
-            if (match is not null) MagazineList.SelectedItem = match;
+            if (match is not null)
+            {
+                MagazineList.SelectedItem = match;
+                return;
+            }
         }
-        else if (items.Count > 0)
+        if (items.Count > 0)
         {
             MagazineList.SelectedIndex = 0;
         }
+        else
+        {
+            _selectedOrderId = null;
+            _selectedMagNumber = null;
+            _selectedSlidePos = null;
+            BtnContinueMag.IsEnabled = false;
+            BtnOpenMagFolder.IsEnabled = false;
+            BtnRemoveMag.IsEnabled = false;
+            ClearReviewTab();
+        }
+    }
+
+    private void ClearReviewTab()
+    {
+        ReviewHeaderTitle.Text = Loc.Get("ReviewSelectHint");
+        ReviewHeaderStats.Text = "";
+        BtnUndoAutoRotAll.Visibility = Visibility.Collapsed;
+        BtnPurgeRaw.Visibility = Visibility.Collapsed;
+        BtnMarkReviewed.IsEnabled = false;
+        SlideGrid.ItemsSource = null;
+        InspectPreviewImage.Source = null;
+        InspectInfoText.Text = Loc.Get("InspectHint");
+        BtnRotLeft.IsEnabled = BtnRot180.IsEnabled = BtnRotRight.IsEnabled = false;
+        BtnUndoAutoRotSlide.Visibility = Visibility.Collapsed;
+        BtnRescan.IsEnabled = BtnMarkEmpty.IsEnabled = false;
     }
 
     private void RefreshReviewGrid()
     {
-        if (_selectedOrderId is null || _selectedMagNumber is null) return;
+        if (_selectedOrderId is null || _selectedMagNumber is null) { ClearReviewTab(); return; }
         var order = _store.Find(_selectedOrderId);
         var mag = order?.Magazine(_selectedMagNumber.Value);
-        if (order is null || mag is null) return;
+        if (order is null || mag is null) { ClearReviewTab(); return; }
 
         int? keepSlidePos = _selectedSlidePos;
         string dustLabel = order.Settings.Dust switch
@@ -384,6 +418,9 @@ public partial class MainWindow : Window
         BtnUndoAutoRotAll.Visibility = mag.AutoRotatedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (mag.AutoRotatedCount > 0)
             BtnUndoAutoRotAll.Content = Loc.Fmt("BtnUndoAutoRotateAllFmt", mag.AutoRotatedCount);
+        bool canPurge = mag.State is not (MagazineState.Running or MagazineState.Paused)
+                        && _store.MeasureRawAndPreview(order, mag, includePreviews: true).Files > 0;
+        BtnPurgeRaw.Visibility = canPurge ? Visibility.Visible : Visibility.Collapsed;
         BtnMarkReviewed.IsEnabled = mag.State is MagazineState.NeedsReview or MagazineState.Done;
         BtnMarkReviewed.Content = mag.State == MagazineState.Done ? Loc.Get("BtnUnmarkReviewed") : Loc.Get("BtnMarkReviewed");
 
@@ -692,9 +729,80 @@ public partial class MainWindow : Window
         _selectedMagNumber = item.Number;
         var s = _engine.GetStatus();
         BtnContinueMag.IsEnabled = item.CanContinue && s.State == EngineState.Idle;
+        BtnOpenMagFolder.IsEnabled = true;
+        BtnRemoveMag.IsEnabled = !(s.State != EngineState.Idle && s.OrderId == item.OrderId && s.MagazineNumber == item.Number);
         BtnScanCurrent.IsEnabled = s.State == EngineState.Idle && s.DeviceConnected;
         UpdateScanCurrentTooltip(s);
         RefreshReviewGrid();
+    }
+
+    private void OnHideDoneChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loadingSettings || !IsLoaded) return;
+        _settingsStore.Current.HideDoneMagazines = ChkHideDone.IsChecked == true;
+        try { _settingsStore.Save(); }
+        catch (IOException) { }
+        RefreshMagazineList();
+    }
+
+    private void OnRemoveMagazineFromList(object sender, RoutedEventArgs e)
+    {
+        if (_selectedOrderId is null || _selectedMagNumber is null) return;
+        var order = _store.Find(_selectedOrderId);
+        var mag = order?.Magazine(_selectedMagNumber.Value);
+        if (order is null || mag is null) return;
+
+        var answer = System.Windows.MessageBox.Show(
+            Loc.Fmt("ConfirmRemoveMagMsgFmt", mag.Name),
+            Loc.Get("ConfirmRemoveMagTitle"),
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+        if (answer != MessageBoxResult.Yes) return;
+
+        try
+        {
+            _engine.RemoveMagazineFromList(order.Id, mag.Number);
+            _selectedOrderId = null;
+            _selectedMagNumber = null;
+            _selectedSlidePos = null;
+            RefreshAll();
+            SuggestNextName();
+        }
+        catch (Exception ex) { ShowError(Loc.Get("ErrRemoveMagFailed"), ex.Message); }
+    }
+
+    private void OnPurgeRawFiles(object sender, RoutedEventArgs e)
+    {
+        if (_selectedOrderId is null || _selectedMagNumber is null) return;
+        var order = _store.Find(_selectedOrderId);
+        var mag = order?.Magazine(_selectedMagNumber.Value);
+        if (order is null || mag is null) return;
+
+        var (files, bytes) = _store.MeasureRawAndPreview(order, mag, includePreviews: true);
+        if (files == 0)
+        {
+            System.Windows.MessageBox.Show(Loc.Get("PurgeNothingMsg"), Loc.Get("BtnPurgeRaw"), MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        string sizeText = bytes >= 1024L * 1024 * 1024
+            ? $"{bytes / (1024.0 * 1024 * 1024):0.00} GB"
+            : $"{bytes / (1024.0 * 1024):0.1} MB";
+
+        var answer = System.Windows.MessageBox.Show(
+            Loc.Fmt("ConfirmPurgeRawMsgFmt", mag.Name, files, sizeText),
+            Loc.Get("ConfirmPurgeRawTitle"),
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Question);
+        if (answer != MessageBoxResult.Yes) return;
+
+        try
+        {
+            _engine.PurgeRawFiles(order.Id, mag.Number, includePreviews: true);
+            RefreshAll();
+            RefreshReviewGrid();
+        }
+        catch (Exception ex) { ShowError(Loc.Get("ErrPurgeRawFailed"), ex.Message); }
     }
 
     private void OnSlideSelected(object sender, SelectionChangedEventArgs e)
@@ -707,7 +815,8 @@ public partial class MainWindow : Window
         var rec = mag.Slide(tile.Position);
 
         InspectPreviewImage.Source = rec.State == SlideState.Scanned
-            ? LoadBitmapSafe(_store.PreviewPath(order, mag, tile.Position), decodeWidth: 600)
+            ? (LoadBitmapSafe(_store.PreviewPath(order, mag, tile.Position), decodeWidth: 600)
+               ?? LoadBitmapSafe(_store.JpegPath(order, mag, tile.Position), decodeWidth: 600))
             : null;
         string flags = rec.Flags.Count > 0 ? Loc.Fmt("InspectFlagsFmt", string.Join(", ", rec.Flags)) : "";
         string autoNote = rec.AutoRotated ? Loc.Fmt("InspectAutoRotatedFmt", rec.AutoRotatedFrom ?? 0) : "";

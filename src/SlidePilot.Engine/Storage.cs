@@ -136,9 +136,15 @@ public sealed class OrderStore
             var existing = _orders
                 .OrderByDescending(o => o.CreatedAt)
                 .FirstOrDefault(o => string.Equals(o.Customer, name, StringComparison.OrdinalIgnoreCase));
-            int next = existing is null ? 1 : existing.Magazines.Count + 1;
-            while (existing is not null && existing.Magazines.Any(m =>
-                       string.Equals(Naming.Sanitize(m.Name), $"Magazin {next:D2}", StringComparison.OrdinalIgnoreCase)))
+            int next = existing is null
+                ? 1
+                : Math.Max(existing.NextMagazineNumber, existing.Magazines.Count == 0 ? 1 : existing.Magazines.Max(m => m.Number) + 1);
+            string? orderDir = existing is null ? null : OrderDir(existing);
+            while (existing is not null && (
+                       existing.Magazines.Any(m => string.Equals(Naming.Sanitize(m.Name), $"Magazin {next:D2}", StringComparison.OrdinalIgnoreCase))
+                       || (orderDir is not null && Directory.Exists(orderDir)
+                           && Directory.EnumerateDirectories(orderDir).Any(d =>
+                               Path.GetFileName(d).EndsWith($" Magazin {next:D2}", StringComparison.OrdinalIgnoreCase)))))
             {
                 next++;
             }
@@ -182,13 +188,21 @@ public sealed class OrderStore
             {
                 throw new ArgumentException($"Ein Magazin mit dem Namen „{name}“ gibt es in diesem Auftrag schon.");
             }
+            int nextNum = Math.Max(
+                order.NextMagazineNumber,
+                order.Magazines.Count == 0 ? 1 : order.Magazines.Max(m => m.Number) + 1);
             var mag = new Magazine
             {
-                Number = order.Magazines.Count == 0 ? 1 : order.Magazines.Max(m => m.Number) + 1,
+                Number = nextNum,
                 Name = name.Trim(),
                 Capacity = capacity,
                 Slides = Enumerable.Range(1, capacity).Select(p => new SlideRecord { Position = p }).ToList()
             };
+            while (Directory.Exists(MagazineDir(order, mag)))
+            {
+                mag.Number++;
+            }
+            order.NextMagazineNumber = mag.Number + 1;
             // Replace the list instead of adding, so readers on other threads never see a list being modified.
             order.Magazines = [.. order.Magazines, mag];
             SaveLocked(order);
@@ -206,8 +220,92 @@ public sealed class OrderStore
             {
                 throw new InvalidOperationException("Nur ungescannte Magazine lassen sich entfernen.");
             }
+            order.NextMagazineNumber = Math.Max(order.NextMagazineNumber, order.Magazines.Max(m => m.Number) + 1);
             order.Magazines = order.Magazines.Where(m => m.Number != number).ToList();
             SaveLocked(order);
+        }
+    }
+
+    /// <summary>
+    /// Removes a magazine entry from <c>auftrag.json</c> without deleting any scanned JPEG files on disk.
+    /// Keeps <see cref="Order.NextMagazineNumber"/> monotonic so future magazines never collide with existing folders.
+    /// </summary>
+    public void RemoveFromList(Order order, int number)
+    {
+        lock (_gate)
+        {
+            var mag = order.Magazine(number) ?? throw new ArgumentException("Magazin nicht gefunden.");
+            if (mag.State is MagazineState.Running or MagazineState.Paused)
+                throw new InvalidOperationException("Ein laufendes oder pausiertes Magazin kann nicht entfernt werden.");
+            order.NextMagazineNumber = Math.Max(order.NextMagazineNumber, order.Magazines.Max(m => m.Number) + 1);
+            order.Magazines = order.Magazines.Where(m => m.Number != number).ToList();
+            SaveLocked(order);
+        }
+    }
+
+    /// <summary>Computes the total size on disk of raw TIFFs (<c>_roh</c>) and optionally previews (<c>_vorschau</c>) for a magazine.</summary>
+    public (int Files, long Bytes) MeasureRawAndPreview(Order order, Magazine mag, bool includePreviews = true)
+    {
+        int files = 0;
+        long bytes = 0;
+        void SumDir(string dir)
+        {
+            if (!Directory.Exists(dir)) return;
+            foreach (string f in Directory.EnumerateFiles(dir))
+            {
+                files++;
+                bytes += new FileInfo(f).Length;
+            }
+        }
+        SumDir(RawDir(order, mag));
+        if (includePreviews) SumDir(PreviewDir(order, mag));
+        return (files, bytes);
+    }
+
+    /// <summary>
+    /// Deletes raw 16-bit TIFF + IR files (<c>_roh</c>) and optionally preview/thumbnail cache (<c>_vorschau</c>)
+    /// for a magazine, leaving all delivery JPEGs untouched.
+    /// </summary>
+    public PurgeResult PurgeRawFiles(Order order, Magazine mag, bool includePreviews = true)
+    {
+        lock (_gate)
+        {
+            if (mag.State is MagazineState.Running or MagazineState.Paused)
+                throw new InvalidOperationException("Rohdaten eines laufenden oder pausierten Magazins können nicht gelöscht werden.");
+
+            int filesDeleted = 0;
+            long bytesFreed = 0;
+
+            void DeleteDir(string dir, string parentDir)
+            {
+                if (!Directory.Exists(dir)) return;
+                foreach (string f in Directory.EnumerateFiles(dir))
+                {
+                    long len = new FileInfo(f).Length;
+                    File.Delete(f);
+                    filesDeleted++;
+                    bytesFreed += len;
+                }
+                try { Directory.Delete(dir, recursive: false); } catch (IOException) { }
+                try
+                {
+                    if (Directory.Exists(parentDir) && !Directory.EnumerateFileSystemEntries(parentDir).Any())
+                        Directory.Delete(parentDir, recursive: false);
+                }
+                catch (IOException) { }
+            }
+
+            DeleteDir(RawDir(order, mag), Path.Combine(OrderDir(order), Naming.RawFolder));
+            if (includePreviews)
+                DeleteDir(PreviewDir(order, mag), Path.Combine(OrderDir(order), Naming.PreviewFolder));
+
+            foreach (var s in mag.Slides)
+            {
+                s.HasRaw = false;
+                s.HasInfrared = false;
+            }
+            SaveLocked(order);
+            return new PurgeResult(filesDeleted, bytesFreed);
         }
     }
 
@@ -238,6 +336,8 @@ public sealed class OrderStore
         }
     }
 }
+
+public sealed record PurgeResult(int FilesDeleted, long BytesFreed);
 
 /// <summary>Measured seconds per slide, per settings combination. Basis for the finish time.</summary>
 public sealed class DurationStats
