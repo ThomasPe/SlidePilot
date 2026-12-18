@@ -49,7 +49,7 @@ Am echten **Reflecta DigitDia 6000 (FW 1.16, ModelId `0x003A`)** gemessen am 10.
 | Kontrollansicht | teilweise | Raster, Drehen, Nachscannen, Leer markieren gebaut. Vorher/Nachher der Staubkorrektur und Vergleich mit dem Referenzsatz fehlen |
 | Geräte-Panel (vor, zurück, anfahren, neu laden, kalibrieren) | gebaut | |
 | Kommandozeile `slidepilot` | gebaut | |
-| Oberfläche (WPF .NET 10 Fluent) | **gebaut** | Schlanke native Batch-UI (~40 MB RAM statt Blazor/Edge): Quick-Start, Live-Scan, Kontrolle, Protokoll, Geräte-Leiste, Einstellungen (speichert erst beim Klick) |
+| Oberfläche (WPF .NET 11 Fluent) | **gebaut** | Schlanke native Batch-UI (~40 MB RAM statt Blazor/Edge): Quick-Start, Live-Scan, Kontrolle, Protokoll, Geräte-Leiste, Einstellungen (speichert erst beim Klick) |
 | Eigenes Fenster & Betriebssicherheit | **gebaut** | Nativ in WPF inkl. System-Tray & `SleepGuard` (verhindert Windows-Ruhezustand während laufender Magazine) |
 | Scan-Profile | teilweise | Eine Voreinstellung für neue Aufträge, keine benannten Profile |
 | Rohdaten nach Frist automatisch löschen | offen | Frist ist noch nicht entschieden |

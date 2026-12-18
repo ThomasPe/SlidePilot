@@ -8,7 +8,7 @@
   <a href="https://github.com/ThomasPe/SlidePilot/releases/latest"><img src="https://img.shields.io/github/v/release/ThomasPe/SlidePilot?label=Download" alt="Latest Release" /></a>
   <a href="https://github.com/ThomasPe/SlidePilot/actions/workflows/ci.yml"><img src="https://github.com/ThomasPe/SlidePilot/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT" /></a>
-  <a href="https://dotnet.microsoft.com/"><img src="https://img.shields.io/badge/.NET-10.0%20LTS-purple.svg" alt=".NET 10 LTS" /></a>
+  <a href="https://dotnet.microsoft.com/"><img src="https://img.shields.io/badge/.NET-11.0-purple.svg" alt=".NET 11" /></a>
 </p>
 
 **SlidePilot** is a fast, lightweight, open-source Windows desktop app, CLI, and MCP server for unattended batch scanning of 35mm slide magazines on **Reflecta DigitDia** and **Pacific Image Electronics (PIE)** USB scanners — built as a modern, native 64-bit replacement for CyberView X.
@@ -55,7 +55,7 @@ Own another DigitDia, PowerSlide, Braun Multimag, or PrimeFilm scanner? Run `sli
 
 ### Option 2: Build from Source
 
-**Requirements:** Windows 10/11 (x64) and [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
+**Requirements:** Windows 10/11 (x64) and [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0).
 
 ```powershell
 # Run with real USB scanner
@@ -115,7 +115,7 @@ src/
                       pooled CCD realigner, Q4.12 shading, streaming rotation, 16-bit TIFF
   SlidePilot.Engine   Batch scan engine, crash-safe journal, IT8 imaging pipeline,
                       zero-dependency JPEG encoder (4:4:4 & 4:2:0), ntfy/webhook alerts, simulator
-  SlidePilot.App      Native .NET 10 WPF Fluent desktop app, tray, SleepGuard, local HTTP API & /status
+  SlidePilot.App      Native .NET 11 WPF Fluent desktop app, tray, SleepGuard, local HTTP API & /status
   SlidePilot.Cli      Command-line client + read-only `probe` hardware diagnostics
   SlidePilot.Mcp      Zero-dependency stdio MCP server for AI workflows
 tests/
