@@ -193,10 +193,11 @@ static JsonObject BuildToolList()
                   ("magazineNumber", "integer", "Magazine number"),
                   ("position", "integer", "Optional 1-based slide slot; omit to revert all auto-rotated slides in the magazine")),
             "orderId", "magazineNumber"),
-        Tool("slidepilot_magazine_action", "Mark a finished magazine as reviewed/unreviewed, purge its raw TIFF + preview cache (keeping JPEGs), or remove it from the list (keeping files on disk).",
+        Tool("slidepilot_magazine_action", "Rename a magazine, mark it as reviewed/unreviewed, purge its raw TIFF + preview cache (keeping JPEGs), or remove it from the list (keeping files on disk).",
             Props(("orderId", "string", "Batch/order ID"),
                   ("magazineNumber", "integer", "Magazine number"),
-                  ("action", "string", "One of: mark-reviewed, unmark-reviewed, purge-raw, remove-from-list"),
+                  ("action", "string", "One of: rename, mark-reviewed, unmark-reviewed, purge-raw, remove-from-list"),
+                  ("name", "string", "New magazine name (required when action='rename')"),
                   ("includePreviews", "boolean", "For action='purge-raw': also delete _vorschau preview/thumb cache (default true)")),
             "orderId", "magazineNumber", "action"),
         Tool("slidepilot_log", "Read recent SlidePilot engine and hardware log entries.",
@@ -352,6 +353,11 @@ static async Task<JsonObject> HandleToolCallAsync(HttpClient http, JsonObject? p
                 string oid = NeedStr(a, "orderId");
                 int mag = NeedInt(a, "magazineNumber");
                 string action = NeedStr(a, "action").ToLowerInvariant();
+                if (action == "rename")
+                {
+                    string newName = NeedStr(a, "name");
+                    return TextResult(await PostTextAsync(http, $"api/orders/{oid}/magazines/{mag}/rename", new { name = newName }));
+                }
                 string path = action switch
                 {
                     "mark-reviewed" => $"api/orders/{oid}/magazines/{mag}/review?done=true",

@@ -21,6 +21,10 @@ public static class Naming
         return s.Length == 0 ? "Unbenannt" : s;
     }
 
+    /// <summary>Whitespace-insensitive key for duplicate magazine name detection (e.g. "Magazin 19A" == "Magazin 19 A").</summary>
+    public static string NormalizeNameKey(string name) =>
+        string.Concat(Sanitize(name).Where(c => !char.IsWhiteSpace(c)));
+
     public static string OrderFolder(DateTimeOffset createdAt, string customer) => $"{createdAt:yyyy-MM} {Sanitize(customer)}";
     public static string MagazineFolder(Magazine m) => $"{m.Number:D2} {Sanitize(m.Name)}";
     public static string JpegFile(Magazine m, int position) => $"{Sanitize(m.Name)}_{position:D3}.jpg";
@@ -183,8 +187,8 @@ public sealed class OrderStore
         if (capacity is < 1 or > 200) throw new ArgumentException("Magazingröße muss zwischen 1 und 200 liegen.");
         lock (_gate)
         {
-            string clean = Naming.Sanitize(name);
-            if (order.Magazines.Any(m => string.Equals(Naming.Sanitize(m.Name), clean, StringComparison.OrdinalIgnoreCase)))
+            string key = Naming.NormalizeNameKey(name);
+            if (order.Magazines.Any(m => string.Equals(Naming.NormalizeNameKey(m.Name), key, StringComparison.OrdinalIgnoreCase)))
             {
                 throw new ArgumentException($"Ein Magazin mit dem Namen „{name}“ gibt es in diesem Auftrag schon.");
             }
@@ -207,6 +211,95 @@ public sealed class OrderStore
             order.Magazines = [.. order.Magazines, mag];
             SaveLocked(order);
             return mag;
+        }
+    }
+
+    /// <summary>
+    /// Renames a non-active magazine in <c>auftrag.json</c> and renames its delivery folder, delivery JPEGs,
+    /// <c>_roh</c> folder, and <c>_vorschau</c> folder consistently.
+    /// </summary>
+    public void RenameMagazine(Order order, int number, string newName)
+    {
+        if (string.IsNullOrWhiteSpace(newName)) throw new ArgumentException("Magazinname fehlt.");
+        string trimmed = newName.Trim();
+        lock (_gate)
+        {
+            var mag = order.Magazine(number) ?? throw new ArgumentException("Magazin nicht gefunden.");
+            if (mag.State is MagazineState.Running or MagazineState.Paused)
+                throw new InvalidOperationException("Ein laufendes oder pausiertes Magazin kann nicht umbenannt werden.");
+            if (string.Equals(mag.Name, trimmed, StringComparison.Ordinal)) return;
+
+            string newKey = Naming.NormalizeNameKey(trimmed);
+            if (order.Magazines.Any(m => m.Number != number
+                && string.Equals(Naming.NormalizeNameKey(m.Name), newKey, StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new ArgumentException($"Ein Magazin mit dem Namen „{trimmed}“ gibt es in diesem Auftrag schon.");
+            }
+
+            string oldClean = Naming.Sanitize(mag.Name);
+            string newClean = Naming.Sanitize(trimmed);
+            string oldMagDir = MagazineDir(order, mag);
+            string oldRawDir = RawDir(order, mag);
+            string oldPrevDir = PreviewDir(order, mag);
+
+            var previewMag = new Magazine { Number = mag.Number, Name = trimmed };
+            string newMagDir = MagazineDir(order, previewMag);
+            string newRawDir = RawDir(order, previewMag);
+            string newPrevDir = PreviewDir(order, previewMag);
+
+            if (!string.Equals(oldMagDir, newMagDir, StringComparison.OrdinalIgnoreCase) && Directory.Exists(newMagDir))
+                throw new InvalidOperationException($"Zielordner „{Path.GetFileName(newMagDir)}“ existiert bereits.");
+
+            MoveDirSafe(oldMagDir, newMagDir);
+            MoveDirSafe(oldRawDir, newRawDir);
+            MoveDirSafe(oldPrevDir, newPrevDir);
+
+            // Rename delivery JPEGs inside the magazine folder so filenames match the new magazine name.
+            if (Directory.Exists(newMagDir) && !string.Equals(oldClean, newClean, StringComparison.Ordinal))
+            {
+                string oldPrefix = oldClean + "_";
+                string newPrefix = newClean + "_";
+                foreach (string file in Directory.EnumerateFiles(newMagDir, "*.jpg").ToList())
+                {
+                    string fileName = Path.GetFileName(file);
+                    if (!fileName.StartsWith(oldPrefix, StringComparison.OrdinalIgnoreCase)) continue;
+                    string target = Path.Combine(newMagDir, newPrefix + fileName[oldPrefix.Length..]);
+                    MoveFileSafe(file, target);
+                }
+            }
+
+            mag.Name = trimmed;
+            SaveLocked(order);
+        }
+    }
+
+    private static void MoveDirSafe(string src, string dst)
+    {
+        if (!Directory.Exists(src) || string.Equals(src, dst, StringComparison.Ordinal)) return;
+        if (string.Equals(src, dst, StringComparison.OrdinalIgnoreCase))
+        {
+            string tmp = src + ".rename-" + Guid.NewGuid().ToString("N")[..6];
+            Directory.Move(src, tmp);
+            Directory.Move(tmp, dst);
+        }
+        else
+        {
+            Directory.Move(src, dst);
+        }
+    }
+
+    private static void MoveFileSafe(string src, string dst)
+    {
+        if (string.Equals(src, dst, StringComparison.Ordinal)) return;
+        if (string.Equals(src, dst, StringComparison.OrdinalIgnoreCase))
+        {
+            string tmp = src + ".rename-" + Guid.NewGuid().ToString("N")[..6];
+            File.Move(src, tmp);
+            File.Move(tmp, dst);
+        }
+        else
+        {
+            File.Move(src, dst, overwrite: false);
         }
     }
 

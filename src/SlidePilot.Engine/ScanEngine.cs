@@ -560,6 +560,23 @@ public sealed class ScanEngine : IDisposable
         RaiseChanged();
     }
 
+    /// <summary>Renames a non-active magazine (folder, JPEGs, raw/preview cache, and journal).</summary>
+    public string RenameMagazine(string orderId, int magazineNumber, string newName)
+    {
+        lock (_gate)
+        {
+            if (_state != EngineState.Idle && _order?.Id == orderId && _magazine?.Number == magazineNumber)
+                throw new InvalidOperationException("Das aktuell laufende oder pausierte Magazin kann nicht umbenannt werden.");
+        }
+        var order = _store.Find(orderId) ?? throw new ArgumentException("Auftrag nicht gefunden.");
+        var mag = order.Magazine(magazineNumber) ?? throw new ArgumentException("Magazin nicht gefunden.");
+        string oldName = mag.Name;
+        _store.RenameMagazine(order, magazineNumber, newName);
+        _log.Add($"Magazin umbenannt: {oldName} → {mag.Name}.");
+        RaiseChanged();
+        return mag.Name;
+    }
+
     /// <summary>Removes a non-active magazine from the journal list without deleting its JPEG folder on disk.</summary>
     public void RemoveMagazineFromList(string orderId, int magazineNumber)
     {

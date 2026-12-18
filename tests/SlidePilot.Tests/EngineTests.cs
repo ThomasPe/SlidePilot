@@ -627,4 +627,43 @@ public class StorageTests
         var mag2 = env.Store.AddMagazine(order, "Magazin 02", 2);
         Assert.Equal(2, mag2.Number);
     }
+
+    [Fact]
+    public async Task RenameMagazine_RenamesFolderJpegsRawPreviewAndBlocksWhitespaceDuplicates()
+    {
+        using var env = new TestEnv();
+        var (order, mag1) = env.NewMagazine(capacity: 2, name: "Magazin 1 A");
+        var mag2 = env.Store.AddMagazine(order, "Magazin 11 B", 2);
+
+        // Whitespace-variant duplicate must be blocked on AddMagazine too.
+        Assert.Throws<ArgumentException>(() => env.Store.AddMagazine(order, "Magazin 11B", 2));
+
+        env.Engine.StartMagazine(order.Id, mag1.Number);
+        await env.WaitIdleAsync();
+
+        string oldDir = env.Store.MagazineDir(order, mag1);
+        string oldRawDir = env.Store.RawDir(order, mag1);
+        string oldPrevDir = env.Store.PreviewDir(order, mag1);
+        Assert.True(Directory.Exists(oldDir));
+        Assert.True(Directory.Exists(oldRawDir));
+        Assert.True(Directory.Exists(oldPrevDir));
+
+        // Renaming onto an existing magazine's whitespace-variant must be rejected.
+        Assert.Throws<ArgumentException>(() => env.Engine.RenameMagazine(order.Id, mag1.Number, "Magazin 11B"));
+
+        string renamed = env.Engine.RenameMagazine(order.Id, mag1.Number, "Magazin 18 A");
+        Assert.Equal("Magazin 18 A", renamed);
+        Assert.False(Directory.Exists(oldDir));
+        Assert.False(Directory.Exists(oldRawDir));
+        Assert.False(Directory.Exists(oldPrevDir));
+        Assert.True(File.Exists(env.Store.JpegPath(order, mag1, 1)));
+        Assert.True(File.Exists(env.Store.JpegPath(order, mag1, 2)));
+        Assert.True(File.Exists(env.Store.RawPath(order, mag1, 1)));
+        Assert.True(File.Exists(env.Store.PreviewPath(order, mag1, 1)));
+
+        // Survives restart
+        env.Restart();
+        Assert.Equal("Magazin 18 A", env.Store.Find(order.Id)!.Magazine(mag1.Number)!.Name);
+        Assert.Equal("Magazin 11 B", env.Store.Find(order.Id)!.Magazine(mag2.Number)!.Name);
+    }
 }

@@ -142,6 +142,12 @@ try
         case "magazine" when Arg(1) == "remove":
             return Ok(await Post($"api/orders/{await OrderId(Need(2, "ID"))}/magazines/{int.Parse(Need(3, "No"))}/remove-from-list"), S("MsgRemovedFromList"));
 
+        case "magazine" when Arg(1) == "rename":
+        {
+            var res = await Post($"api/orders/{await OrderId(Need(2, "ID"))}/magazines/{int.Parse(Need(3, "No"))}/rename", new { name = Need(4, "Name") });
+            return Ok(res, F("MsgRenamedFmt", Str(res, "name"), Str(res, "folder")));
+        }
+
         case "magazine" when Arg(1) == "reviewed":
             return Ok(await Post($"api/orders/{await OrderId(Need(2, "ID"))}/magazines/{int.Parse(Need(3, "No"))}/review?done=true"), S("MsgMarkedReviewed"));
 

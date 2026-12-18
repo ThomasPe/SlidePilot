@@ -72,6 +72,11 @@
   <data name="BtnOpenFolder" xml:space="preserve"><value>Ordner öffnen</value></data>
   <data name="BtnRemoveFromList" xml:space="preserve"><value>Entfernen</value></data>
   <data name="TipRemoveFromList" xml:space="preserve"><value>Entfernt das Magazin nur aus dieser Liste – gescannte Dateien auf der Festplatte bleiben erhalten</value></data>
+  <data name="BtnRenameMag" xml:space="preserve"><value>Umbenennen…</value></data>
+  <data name="TipRenameMag" xml:space="preserve"><value>Benennt Magazinordner, JPEGs, Roh-/Vorschau-Ordner und Journaleintrag konsistent um</value></data>
+  <data name="RenameDialogTitle" xml:space="preserve"><value>Magazin umbenennen</value></data>
+  <data name="RenameDialogPrompt" xml:space="preserve"><value>Neuer Magazinname (Ordner, JPEGs und Journal werden mit umbenannt):</value></data>
+  <data name="ErrRenameMagFailed" xml:space="preserve"><value>Umbenennen fehlgeschlagen</value></data>
   <data name="BtnPurgeRaw" xml:space="preserve"><value>Rohdaten bereinigen</value></data>
   <data name="TipPurgeRaw" xml:space="preserve"><value>Löscht 16-Bit-Rohdaten (_roh) und Vorschaudateien (_vorschau) – nur die fertigen JPEGs bleiben erhalten</value></data>
   <data name="ConfirmRemoveMagTitle" xml:space="preserve"><value>Aus Liste entfernen?</value></data>

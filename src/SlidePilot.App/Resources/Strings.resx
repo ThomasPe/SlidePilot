@@ -72,6 +72,11 @@
   <data name="BtnOpenFolder" xml:space="preserve"><value>Open folder</value></data>
   <data name="BtnRemoveFromList" xml:space="preserve"><value>Remove</value></data>
   <data name="TipRemoveFromList" xml:space="preserve"><value>Remove from this list only – keeps all scanned files on disk</value></data>
+  <data name="BtnRenameMag" xml:space="preserve"><value>Rename…</value></data>
+  <data name="TipRenameMag" xml:space="preserve"><value>Rename magazine folder, JPEGs, preview/raw folders, and journal entry</value></data>
+  <data name="RenameDialogTitle" xml:space="preserve"><value>Rename magazine</value></data>
+  <data name="RenameDialogPrompt" xml:space="preserve"><value>New magazine name (folder, JPEGs, and journal will be renamed):</value></data>
+  <data name="ErrRenameMagFailed" xml:space="preserve"><value>Rename failed</value></data>
   <data name="BtnPurgeRaw" xml:space="preserve"><value>Purge raw &amp; cache</value></data>
   <data name="TipPurgeRaw" xml:space="preserve"><value>Deletes raw 16-bit TIFFs (_roh) and preview cache (_vorschau), keeping only finished JPEGs</value></data>
   <data name="ConfirmRemoveMagTitle" xml:space="preserve"><value>Remove from list?</value></data>

@@ -19,6 +19,7 @@ public sealed record StatusDto(
 
 public sealed record NewOrderRequest(string Customer, int? Dpi);
 public sealed record NewMagazineRequest(string Name, int Capacity);
+public sealed record RenameMagazineRequest(string Name);
 public sealed record RotateBatchRequest(List<SlideRotationItem> Items, bool AutoRotated = false);
 
 public sealed record StartBatchRequest(
@@ -184,6 +185,13 @@ public static class Api
         {
             var res = engine.PurgeRawFiles(id, number, includePreviews ?? true);
             return new { ok = true, filesDeleted = res.FilesDeleted, bytesFreed = res.BytesFreed };
+        }));
+        app.MapPost("/api/orders/{id}/magazines/{number:int}/rename", (string id, int number, RenameMagazineRequest req, OrderStore store, ScanEngine engine) => Try(() =>
+        {
+            string renamed = engine.RenameMagazine(id, number, req.Name);
+            var order = store.Find(id)!;
+            var mag = order.Magazine(number)!;
+            return new { ok = true, number, name = renamed, folder = store.MagazineDir(order, mag) };
         }));
         app.MapPost("/api/orders/{id}/magazines/{number:int}/remove-from-list", (string id, int number, ScanEngine engine) => Try(() =>
         {

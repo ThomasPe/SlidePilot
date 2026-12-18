@@ -388,6 +388,7 @@ public partial class MainWindow : Window
         ReviewHeaderTitle.Text = Loc.Get("ReviewSelectHint");
         ReviewHeaderStats.Text = "";
         BtnUndoAutoRotAll.Visibility = Visibility.Collapsed;
+        BtnRenameMag.Visibility = Visibility.Collapsed;
         BtnPurgeRaw.Visibility = Visibility.Collapsed;
         BtnMarkReviewed.IsEnabled = false;
         SlideGrid.ItemsSource = null;
@@ -418,7 +419,9 @@ public partial class MainWindow : Window
         BtnUndoAutoRotAll.Visibility = mag.AutoRotatedCount > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (mag.AutoRotatedCount > 0)
             BtnUndoAutoRotAll.Content = Loc.Fmt("BtnUndoAutoRotateAllFmt", mag.AutoRotatedCount);
-        bool canPurge = mag.State is not (MagazineState.Running or MagazineState.Paused)
+        bool isActiveMag = mag.State is MagazineState.Running or MagazineState.Paused;
+        BtnRenameMag.Visibility = !isActiveMag ? Visibility.Visible : Visibility.Collapsed;
+        bool canPurge = !isActiveMag
                         && _store.MeasureRawAndPreview(order, mag, includePreviews: true).Files > 0;
         BtnPurgeRaw.Visibility = canPurge ? Visibility.Visible : Visibility.Collapsed;
         BtnMarkReviewed.IsEnabled = mag.State is MagazineState.NeedsReview or MagazineState.Done;
@@ -743,6 +746,56 @@ public partial class MainWindow : Window
         try { _settingsStore.Save(); }
         catch (IOException) { }
         RefreshMagazineList();
+    }
+
+    private void OnRenameMagazine(object sender, RoutedEventArgs e)
+    {
+        if (_selectedOrderId is null || _selectedMagNumber is null) return;
+        var order = _store.Find(_selectedOrderId);
+        var mag = order?.Magazine(_selectedMagNumber.Value);
+        if (order is null || mag is null) return;
+
+        string? next = PromptRenameDialog(mag.Name);
+        if (string.IsNullOrWhiteSpace(next) || string.Equals(next.Trim(), mag.Name, StringComparison.Ordinal)) return;
+
+        try
+        {
+            _engine.RenameMagazine(order.Id, mag.Number, next.Trim());
+            RefreshAll();
+            RefreshReviewGrid();
+            SuggestNextName();
+        }
+        catch (Exception ex) { ShowError(Loc.Get("ErrRenameMagFailed"), ex.Message); }
+    }
+
+    private string? PromptRenameDialog(string currentName)
+    {
+        var dlg = new Window
+        {
+            Title = Loc.Get("RenameDialogTitle"),
+            Owner = this,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            ResizeMode = ResizeMode.NoResize,
+            SizeToContent = SizeToContent.Height,
+            Width = 420
+        };
+        var input = new System.Windows.Controls.TextBox { Text = currentName, Margin = new Thickness(0, 8, 0, 14) };
+        var btnOk = new System.Windows.Controls.Button { Content = Loc.Get("BtnSave"), IsDefault = true, Padding = new Thickness(16, 6, 16, 6) };
+        var btnCancel = new System.Windows.Controls.Button { Content = Loc.Get("BtnCancel"), IsCancel = true, Padding = new Thickness(14, 6, 14, 6), Margin = new Thickness(0, 0, 8, 0) };
+        btnOk.Click += (_, _) => { dlg.DialogResult = true; };
+
+        var btnRow = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, HorizontalAlignment = System.Windows.HorizontalAlignment.Right };
+        btnRow.Children.Add(btnCancel);
+        btnRow.Children.Add(btnOk);
+
+        var body = new StackPanel { Margin = new Thickness(16) };
+        body.Children.Add(new TextBlock { Text = Loc.Get("RenameDialogPrompt"), TextWrapping = TextWrapping.Wrap });
+        body.Children.Add(input);
+        body.Children.Add(btnRow);
+        dlg.Content = body;
+        dlg.Loaded += (_, _) => { input.Focus(); input.SelectAll(); };
+
+        return dlg.ShowDialog() == true ? input.Text : null;
     }
 
     private void OnRemoveMagazineFromList(object sender, RoutedEventArgs e)

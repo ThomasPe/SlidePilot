@@ -197,6 +197,7 @@
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                             <ListBox.ContextMenu>
                                 <ContextMenu>
+                                    <MenuItem Header="{local:Loc BtnRenameMag}" Click="OnRenameMagazine" />
                                     <MenuItem Header="{local:Loc BtnMarkReviewed}" Click="OnMarkReviewed" />
                                     <MenuItem Header="{local:Loc BtnPurgeRaw}" Click="OnPurgeRawFiles" />
                                     <Separator />
@@ -356,6 +357,7 @@
                             <DockPanel>
                                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                                     <Button x:Name="BtnUndoAutoRotAll" Content="{local:Loc BtnUndoAutoRotateSlide}" Click="OnUndoAutoRotateAll" Padding="10,4" Margin="0,0,6,0" Visibility="Collapsed" />
+                                    <Button x:Name="BtnRenameMag" Content="{local:Loc BtnRenameMag}" ToolTip="{local:Loc TipRenameMag}" Click="OnRenameMagazine" Padding="10,4" Margin="0,0,6,0" Visibility="Collapsed" />
                                     <Button x:Name="BtnPurgeRaw" Content="{local:Loc BtnPurgeRaw}" ToolTip="{local:Loc TipPurgeRaw}" Click="OnPurgeRawFiles" Padding="10,4" Margin="0,0,6,0" Visibility="Collapsed" />
                                     <Button Content="{local:Loc BtnRefresh}" Click="OnRefreshReview" Padding="10,4" Margin="0,0,6,0" />
                                     <Button x:Name="BtnMarkReviewed" Content="{local:Loc BtnMarkReviewed}" Click="OnMarkReviewed" Padding="10,4" />
