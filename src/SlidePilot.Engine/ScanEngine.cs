@@ -676,6 +676,7 @@ public sealed class ScanEngine : IDisposable
         int consecutiveEmpty = 0;
         bool syncFreshStartAtSlot1 = start == 1 && mag.HandledCount == 0;
         bool scanInPlace = false;
+        bool needsReconnectGuard = false;
 
         while (pos <= mag.EffectiveCount)
         {
@@ -735,10 +736,12 @@ public sealed class ScanEngine : IDisposable
                     var dev = EnsureDevice();
                     if (scanInPlace)
                     {
-                        // User manually pushed the jammed slide into the scan gate: sync the scanner's
-                        // internal counter to 'pos' via 0xD1 0x80 (no motor movement) and scan directly.
+                        // User manually pushed the jammed slide into the scan gate or power-cycled the scanner
+                        // while the tray stayed at 'pos': sync the scanner's internal counter via 0xD1 0x80
+                        // (no motor movement) and scan directly.
                         scanInPlace = false;
                         syncFreshStartAtSlot1 = false;
+                        needsReconnectGuard = false;
                         if (pos <= dev.MaxReportedSlideIndex)
                         {
                             await dev.SetPositionCounterAsync(pos, ct);
@@ -756,7 +759,9 @@ public sealed class ScanEngine : IDisposable
                             _assumedPosition = 1;
                             syncFreshStartAtSlot1 = false;
                         }
-                        if (await MoveToAsync(dev, pos, ct))
+                        bool guardJump = needsReconnectGuard;
+                        needsReconnectGuard = false;
+                        if (await MoveToAsync(dev, pos, ct, guardReconnectJump: guardJump))
                         {
                             // The scanner ran out of slides before the entered magazine size.
                             mag.ActualCount = pos - 1;
@@ -794,6 +799,7 @@ public sealed class ScanEngine : IDisposable
                 _log.Add($"Fach {pos}: {text} ({ex.GetType().Name}: {ex.Message})");
                 if (reason == PauseReason.DeviceLost)
                 {
+                    needsReconnectGuard = true;
                     await _deviceGate.WaitAsync(ct);
                     try
                     {
@@ -857,7 +863,7 @@ public sealed class ScanEngine : IDisposable
     }
 
     /// <summary>Moves the magazine to <paramref name="pos"/>. Returns true if the magazine ended before that position.</summary>
-    private async Task<bool> MoveToAsync(IScannerDevice dev, int pos, CancellationToken ct)
+    private async Task<bool> MoveToAsync(IScannerDevice dev, int pos, CancellationToken ct, bool guardReconnectJump = false)
     {
         if (!_options.VerifyPosition)
         {
@@ -870,6 +876,17 @@ public sealed class ScanEngine : IDisposable
 
         int maxReported = dev.MaxReportedSlideIndex;
         var st = await StatusOrLostAsync(dev, ct);
+
+        // After a USB disconnect + scanner power-cycle, the DigitDia firmware resets its volatile counter
+        // (0xDD[2]) back to slot 1 even though the physical tray is still at 'pos'. Never blindly fast-forward
+        // across multiple slots on reconnect; pause so the user can either sync in place or confirm fast-forward.
+        if (guardReconnectJump && pos <= maxReported && Math.Abs(pos - st.CurrentSlide) > 1)
+        {
+            throw new TransportException(
+                $"Scanner neu verbunden (meldet Fach {st.CurrentSlide}, Ziel: Fach {pos}). "
+                + $"Steht das Magazin physisch schon bei Fach {pos}, bitte „Dia liegt drin → scannen“ klicken; "
+                + $"nur wenn es wieder bei Fach {st.CurrentSlide} steht, erneut „Vorschub wiederholen“.");
+        }
 
         // Verified live on Reflecta DigitDia 6000 FW 1.16: 0xDD[2] saturates at 99 even when
         // 0xD1 0x04 physically advances cleanly into slot 100+. Once above maxReported, rely on

@@ -94,7 +94,7 @@ public partial class MainWindow : Window
             }
             else if (s.State == EngineState.Paused)
             {
-                SafeRun(() => _engine.Resume(s.PauseReason == PauseReason.Transport ? ResumeMode.ScanInPlace : ResumeMode.RetryCurrent));
+                SafeRun(() => _engine.Resume(s.PauseReason is PauseReason.Transport or PauseReason.DeviceLost ? ResumeMode.ScanInPlace : ResumeMode.RetryCurrent));
             }
             if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
             Activate();
@@ -239,11 +239,11 @@ public partial class MainWindow : Window
         {
             AlertBanner.Visibility = Visibility.Visible;
             AlertBannerText.Text = string.IsNullOrWhiteSpace(s.Message) ? Loc.Fmt("PausedAtSlotFmt", s.Position) : s.Message;
-            bool isTransport = s.PauseReason == PauseReason.Transport;
-            BtnResumeInPlace.Visibility = s.PauseReason is PauseReason.Transport or PauseReason.User ? Visibility.Visible : Visibility.Collapsed;
-            BtnResumeInPlace.FontWeight = isTransport ? FontWeights.Bold : FontWeights.Normal;
-            BtnResumeRetry.FontWeight = isTransport ? FontWeights.Normal : FontWeights.Bold;
-            BtnResumeRetry.Content = isTransport ? Loc.Get("BtnResumeRetryTransport") : Loc.Get("BtnResumeRetry");
+            bool preferInPlace = s.PauseReason is PauseReason.Transport or PauseReason.DeviceLost;
+            BtnResumeInPlace.Visibility = s.PauseReason is PauseReason.Transport or PauseReason.DeviceLost or PauseReason.User ? Visibility.Visible : Visibility.Collapsed;
+            BtnResumeInPlace.FontWeight = preferInPlace ? FontWeights.Bold : FontWeights.Normal;
+            BtnResumeRetry.FontWeight = preferInPlace ? FontWeights.Normal : FontWeights.Bold;
+            BtnResumeRetry.Content = preferInPlace ? Loc.Get("BtnResumeRetryTransport") : Loc.Get("BtnResumeRetry");
         }
         else
         {

@@ -666,4 +666,59 @@ public class StorageTests
         Assert.Equal("Magazin 18 A", env.Store.Find(order.Id)!.Magazine(mag1.Number)!.Name);
         Assert.Equal("Magazin 11 B", env.Store.Find(order.Id)!.Magazine(mag2.Number)!.Name);
     }
+
+    [Fact]
+    public async Task DeviceLost_ReconnectCounterReset_BlocksBlindGoToAndRecoversInPlace()
+    {
+        using var env = new TestEnv();
+        env.Sim.DisconnectAt.Add(4);
+        var (order, mag) = env.NewMagazine(capacity: 5, name: "DisconnectGuard");
+
+        env.Engine.StartMagazine(order.Id, mag.Number);
+        await env.WaitForAsync(s => s.State == EngineState.Paused && s.PauseReason == PauseReason.DeviceLost);
+        Assert.Equal(4, env.Engine.GetStatus().Position);
+
+        // User accidentally clicks RetryCurrent after power-cycling the scanner (counter reset to 1):
+        // Engine MUST NOT blindly fast-forward from 1 -> 4; it must pause with a warning while scanner stays at 1.
+        env.Engine.Resume(ResumeMode.RetryCurrent);
+        await env.WaitForAsync(s => s.State == EngineState.Paused && s.PauseReason == PauseReason.Transport);
+
+        var guarded = env.Engine.GetStatus();
+        Assert.Equal(4, guarded.Position);
+        Assert.Equal(1, guarded.ScannerPosition);
+        Assert.Contains("Dia liegt drin", guarded.Message);
+
+        // Now user chooses ScanInPlace: counter syncs to 4 without moving and magazine completes cleanly.
+        env.Engine.Resume(ResumeMode.ScanInPlace);
+        await env.WaitIdleAsync();
+
+        Assert.Equal(MagazineState.NeedsReview, mag.State);
+        Assert.Equal(5, mag.ScannedCount);
+        Assert.Equal(0, mag.FailedCount);
+        Assert.Equal(5, env.Engine.GetStatus().ScannerPosition);
+    }
+
+    [Fact]
+    public async Task DeviceLost_ReconnectCounterReset_SecondRetryAllowsExplicitFastForward()
+    {
+        using var env = new TestEnv();
+        env.Sim.DisconnectAt.Add(4);
+        var (order, mag) = env.NewMagazine(capacity: 5, name: "DisconnectFastForward");
+
+        env.Engine.StartMagazine(order.Id, mag.Number);
+        await env.WaitForAsync(s => s.State == EngineState.Paused && s.PauseReason == PauseReason.DeviceLost);
+
+        // 1st RetryCurrent hits the reconnect guard without moving.
+        env.Engine.Resume(ResumeMode.RetryCurrent);
+        await env.WaitForAsync(s => s.State == EngineState.Paused && s.PauseReason == PauseReason.Transport);
+        Assert.Equal(1, env.Engine.GetStatus().ScannerPosition);
+
+        // 2nd RetryCurrent confirms tray is genuinely back at slot 1 and allows fast-forward to slot 4.
+        env.Engine.Resume(ResumeMode.RetryCurrent);
+        await env.WaitIdleAsync();
+
+        Assert.Equal(MagazineState.NeedsReview, mag.State);
+        Assert.Equal(5, mag.ScannedCount);
+        Assert.Equal(5, env.Engine.GetStatus().ScannerPosition);
+    }
 }

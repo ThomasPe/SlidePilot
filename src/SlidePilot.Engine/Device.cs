@@ -128,6 +128,8 @@ public sealed class SimulatorOptions
     public HashSet<int> JamAt { get; } = [];
     /// <summary>Positions that fail once in the middle of the scan.</summary>
     public HashSet<int> ScanErrorAt { get; } = [];
+    /// <summary>Positions where the simulated USB connection drops mid-scan (forces reconnect with counter reset to 1).</summary>
+    public HashSet<int> DisconnectAt { get; } = [];
     /// <summary>Slots without a slide.</summary>
     public HashSet<int> EmptyAt { get; } = [];
     /// <summary>Slides that come out very dark.</summary>
@@ -147,6 +149,7 @@ public sealed class SimulatedScanner : IScannerDevice
     private readonly MockDigitDiaTransport _transport;
     private readonly PieScannerAdapter _inner;
     private readonly SimulatorOptions _options;
+    private bool _disconnected;
 
     public SimulatedScanner(SimulatorOptions options, Action<string> log)
     {
@@ -164,6 +167,7 @@ public sealed class SimulatedScanner : IScannerDevice
 
     public Task<DeviceStatus> GetStatusAsync(CancellationToken ct)
     {
+        if (_disconnected) throw new IOException("Simulierter USB-Verbindungsverlust.");
         _transport.SimulatedButtonState = _options.ButtonState;
         return _inner.GetStatusAsync(ct);
     }
@@ -209,8 +213,17 @@ public sealed class SimulatedScanner : IScannerDevice
         {
             await Task.Delay(_options.SlideDelay / steps, ct);
             progress?.Report(new ScanStepProgress((double)i / steps, IsCalibrating: false));
-            bool fail;
-            lock (_options) fail = i == steps / 2 + 1 && _options.ScanErrorAt.Remove(pos);
+            bool fail, disconnect;
+            lock (_options)
+            {
+                disconnect = _options.DisconnectAt.Remove(pos);
+                fail = !disconnect && i == steps / 2 + 1 && _options.ScanErrorAt.Remove(pos);
+            }
+            if (disconnect)
+            {
+                _disconnected = true;
+                throw new IOException($"Simulierter USB-Verbindungsverlust in Fach {pos}.");
+            }
             if (fail) throw new IOException($"Simulierter Lesefehler in Fach {pos}.");
         }
 
